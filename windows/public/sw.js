@@ -1,7 +1,7 @@
 const CACHE = "casiosim-v2";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html", "/manifest.webmanifest", "/apple-touch-icon.png"])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png"])));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(self.clients.claim());

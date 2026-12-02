@@ -28,7 +28,7 @@ targets:
         product: CasioMathCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.local.casiosim.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.ng0cduy.dancalsim
         PRODUCT_NAME: CasioSim
         MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "2"
