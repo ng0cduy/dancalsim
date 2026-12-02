@@ -1,0 +1,51 @@
+name: Build iOS Native IPA (iPhone)
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'Sources/**'
+      - 'Package.swift'
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate CasioSim.xcodeproj
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS .app (arm64 iphoneos)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project CasioSimiOS.xcodeproj \
+            -scheme CasioSim \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/CasioSim.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package CasioSim.ipa (for Sideloadly / AltStore / SideStore)
+        working-directory: ios
+        run: |
+          mkdir -p build/Payload
+          cp -r build/CasioSim.xcarchive/Products/Applications/CasioSim.app build/Payload/
+          cd build && zip -qry CasioSim.ipa Payload
+          ls -lh CasioSim.ipa
+
+      - name: Upload CasioSim.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CasioSim-iOS-IPA
+          path: ios/build/CasioSim.ipa

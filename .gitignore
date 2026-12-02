@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.swiftpm/
+dist/
+ios/build/
+ios/*.xcodeproj
+windows/node_modules/
+windows/dist/
+windows/src-tauri/target/
+*.pdf

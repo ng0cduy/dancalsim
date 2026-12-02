@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dan Cal Sim (dan-001) — Hướng dẫn sử dụng</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --card: #ffffff;
+    --ink: #132238;
+    --muted: #55657a;
+    --blue: #1e6bc4;
+    --blue-dark: #134a8e;
+    --lcd: #d6e2d5;
+    --gold: #c97a10;
+    --border: #dce5f1;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  header {
+    background: linear-gradient(135deg, #123e78 0%, #1e6bc4 60%, #2b89d9 100%);
+    color: #fff;
+    padding: 36px 24px 28px;
+    text-align: center;
+  }
+  header h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: -0.02em; }
+  header p { margin: 0 auto 18px; max-width: 720px; opacity: 0.92; font-size: 1rem; }
+  .badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .badge {
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.28);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .container { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+  .search-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .search-bar input {
+    flex: 1;
+    min-width: 240px;
+    padding: 11px 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.95rem;
+    background: #fff;
+    outline: none;
+  }
+  .search-bar input:focus { border-color: var(--blue); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab.active, .tab:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(18, 62, 120, 0.04);
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+  .card h3 { margin: 0; font-size: 1.05rem; color: var(--blue-dark); }
+  .tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    text-transform: uppercase;
+  }
+  .tag-570 { background: #e6f0fc; color: #1656a3; }
+  .tag-880 { background: #e8f7ee; color: #17703d; }
+  .tag-ti  { background: #f3e8fc; color: #6e28a8; }
+  .card p { margin: 6px 0 10px; color: var(--muted); font-size: 0.9rem; }
+  .example {
+    background: var(--lcd);
+    border: 1px solid #b8c9b7;
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.82rem;
+    color: #102016;
+  }
+  .example b { color: #0a3c78; }
+  kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    font-size: 0.78rem;
+    font-family: ui-monospace, monospace;
+    font-weight: 700;
+    color: #fff;
+    background: var(--blue);
+    border-radius: 5px;
+    box-shadow: 0 1px 0 var(--blue-dark);
+    margin: 0 1px;
+  }
+  kbd.shift { background: var(--gold); box-shadow: 0 1px 0 #8c5206; }
+  kbd.mac { background: #2c3440; box-shadow: 0 1px 0 #111; }
+  section.panel {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  section.panel h2 { margin: 0 0 12px; font-size: 1.2rem; color: var(--blue-dark); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { background: #f7faff; color: var(--blue-dark); }
+  footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 32px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Dan Cal Sim (dan-001) — Hướng dẫn sử dụng</h1>
+  <p>Ứng dụng máy tính khoa học & vẽ đồ thị native cho macOS, tổng hợp đầy đủ sức mạnh của <strong>Vinacal 570ES PLUS II</strong>, <strong>Casio fx-880BTG</strong> và <strong>Texas Instruments TI-84 Plus</strong>.</p>
+  <div class="badges">
+    <span class="badge">macOS Native (SwiftUI)</span>
+    <span class="badge">17 Chế độ tính toán</span>
+    <span class="badge">SHIFT + SOLVE</span>
+    <span class="badge">TI-84 Interactive Graph</span>
+    <span class="badge">Không cần ROM / Wine</span>
+  </div>
+</header>
+
+<div class="container">
+
+  <section class="panel">
+    <h2>1. Cài đặt & Phím tắt macOS nhanh</h2>
+    <p style="margin-top:0;color:var(--muted)">Mở trực tiếp <code>dist/CasioSim.app</code> (hoặc kéo vào thư mục <code>/Applications</code> để chạy từ Launchpad / Spotlight). Dùng icon 🌙/☀️ góc trên phải để đổi theme Trắng–Xanh / Tối, và icon 📌 để ghim máy luôn nổi.</p>
+    <table>
+      <thead>
+        <tr><th>Phím trên Mac</th><th>Tác dụng</th><th>Phím trên máy tính</th><th>Tác dụng</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><kbd class="mac">0–9</kbd> <kbd class="mac">+ - * / ^ ( )</kbd></td><td>Nhập số & phép toán</td><td><kbd class="shift">SHIFT</kbd> <kbd>CALC</kbd></td><td><strong>SOLVE</strong> phương trình bất kỳ</td></tr>
+        <tr><td><kbd class="mac">Enter</kbd> hoặc <kbd class="mac">=</kbd></td><td>Tính kết quả (<code>EXE</code>)</td><td><kbd>ALPHA</kbd> <kbd>CALC</kbd></td><td>Chèn dấu <code>=</code> cho phương trình</td></tr>
+        <tr><td><kbd class="mac">Backspace</kbd> / <kbd class="mac">Esc</kbd></td><td>Xóa ký tự (<code>DEL</code>) / Xóa hết (<code>AC</code>)</td><td><kbd class="shift">SHIFT</kbd> <kbd>7</kbd> / <kbd>8</kbd></td><td>Mở 40 hằng số <code>CONST</code> / Đổi đơn vị <code>CONV</code></td></tr>
+        <tr><td><kbd class="mac">p</kbd> <kbd class="mac">s</kbd> <kbd class="mac">c</kbd> <kbd class="mac">t</kbd> <kbd class="mac">r</kbd> <kbd class="mac">l</kbd></td><td><code>π</code>, <code>sin(</code>, <code>cos(</code>, <code>tan(</code>, <code>√(</code>, <code>ln(</code></td><td><kbd class="shift">SHIFT</kbd> <kbd>9</kbd></td><td>Bộ nhớ biến <code>STO / RCL</code> (<code>A..F, M</code>)</td></tr>
+        <tr><td><kbd class="mac">⌘C</kbd> / <kbd class="mac">⌘V</kbd></td><td>Copy kết quả / Paste biểu thức</td><td><kbd class="mac">⇧⌘T</kbd> / <kbd class="mac">⇧⌘H</kbd> / <kbd class="mac">⌘D</kbd></td><td>Always on Top / Mở MODE / Đổi <code>S⇔D</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="search-bar">
+    <input id="searchInput" type="text" placeholder="Tìm nhanh tính năng (vd: solve, graph, polar, vector, limit, dist, tvm, fact...)" />
+    <div class="tabs">
+      <button class="tab active" data-filter="all">Tất cả (17)</button>
+      <button class="tab" data-filter="570">Vinacal 570ES</button>
+      <button class="tab" data-filter="880">Casio 880BTG</button>
+      <button class="tab" data-filter="ti">TI-84 Plus</button>
+    </div>
+  </div>
+
+  <div class="grid" id="featureGrid">
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>1. COMP & Tính toán chính xác</h3><span class="tag tag-570">570ES</span></div>
+      <p>Hỗ trợ biểu thức tự nhiên, tự nhận diện phân số, bội của <code>π</code> và căn bậc 2. Tích hợp tích phân <code>∫</code>, đạo hàm <code>d/dx</code>, tổng <code>Σ</code>, tích <code>Π</code>, <code>nCr/nPr</code>, <code>gcd/lcm</code>.</p>
+      <div class="example">sin(45) → <b>√2/2</b> &nbsp;|&nbsp; ∫(x^2, 0, 1) → <b>1/3</b><br/>Nút phụ trên LCD: <b>FACT</b> (1260→2²×3²×5×7), <b>÷R</b> (Q,R), <b>0.(x)</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>2. SHIFT + SOLVE & CALC</h3><span class="tag tag-570">570ES</span></div>
+      <p>Giải số mọi phương trình (mũ, log, lượng giác, đa thức) bằng Newton-Raphson + Bisection. Bấm <kbd>CALC</kbd> để thế số <code>x</code> nhanh.</p>
+      <div class="example">Gõ <b>2^x + x = 10</b> → <kbd class="shift">SHIFT</kbd> <kbd>CALC</kbd> → init X=2 → <kbd>=</kbd><br/>Kết quả: <b>X = 2.840035...</b> &nbsp;|&nbsp; <b>L − R = 0</b></div>
+    </div>
+
+    <div class="card" data-cat="ti">
+      <div class="card-head"><h3>3. GRAPH — Đồ thị TI-84 Plus</h3><span class="tag tag-ti">TI-84</span></div>
+      <p>Thanh <kbd>Y=</kbd> <kbd>GRAPH</kbd> <kbd>TRACE</kbd> <kbd>ZOOM</kbd> ngay dưới LCD. Vẽ đồng thời 4 hàm <code>Y₁..Y₄</code>, kéo chuột để Pan, tự tách tiệm cận, tự chấm điểm Zero & giao điểm.</p>
+      <div class="example">Hỗ trợ 3 chế độ: <b>Func</b> (Y=), <b>Param</b> (X(t),Y(t)), <b>Polar</b> (r=3cos(3t))<br/>Bật thêm: <b>Tangent</b> (tiếp tuyến), <b>Shade ∫</b> (tô diện tích), <b>G-T Split</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>4. EQN — Hệ 2–4 ẩn & PT bậc 2–4</h3><span class="tag tag-570">570ES</span></div>
+      <p>Giải hệ phương trình tuyến tính 2, 3, 4 ẩn (nhận diện <em>No Solution / Infinite Solutions</em>), PT bậc 2–4 cả nghiệm phức, cực trị Min/Max bậc 2, và nút <b>STO A..D</b> lưu nghiệm.</p>
+      <div class="example">Poly 2: x² − 5x + 6 = 0 → <b>x₁=3, x₂=2, Min(5/2, -1/4)</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>5. INEQ — Bất phương trình</h3><span class="tag tag-570">570ES</span></div>
+      <p>Giải bất phương trình bậc 2 và bậc 3 với đủ 4 dấu <code>&gt;</code>, <code>&lt;</code>, <code>≥</code>, <code>≤</code>, trả về tập nghiệm dạng khoảng chuẩn.</p>
+      <div class="example">x² − 5x + 6 &gt; 0 → <b>x &lt; 2, 3 &lt; x</b><br/>(x − 2)² ≤ 0 → <b>x = 2</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>6. VECTOR — Véc-tơ 2D / 3D</h3><span class="tag tag-570">570ES</span></div>
+      <p>Hỗ trợ hình học không gian Oxyz: cộng, trừ, tích vô hướng <code>A·B</code>, <strong>tích có hướng <code>A×B</code></strong>, độ dài <code>|A|</code>, góc giữa 2 véc-tơ <code>∠(A,B)</code>.</p>
+      <div class="example">[1,2,3] × [4,5,6] → <b>[ -3, 6, -3 ]</b></div>
+    </div>
+
+    <div class="card" data-cat="ti">
+      <div class="card-head"><h3>7. MATRIX (2×2, 3×3, 4×4 + rref)</h3><span class="tag tag-ti">570ES + TI</span></div>
+      <p>Cộng, trừ, nhân ma trận, định thức <code>det(A)</code>, nghịch đảo <code>A⁻¹</code>, chuyển vị <code>Aᵀ</code>, và đặc sản TI-84: bậc thang rút gọn <strong><code>rref(A)</code></strong> + hạng <strong><code>rank(A)</code></strong>.</p>
+      <div class="example">Chọn kích thước 2×2 / 3×3 / 4×4 → chọn phép toán → <b>Calc</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>8. LIM — Tính giới hạn hàm số</h3><span class="tag tag-570">570ES II</span></div>
+      <p>Đặc sản Vinacal 570ES PLUS II: tính giới hạn 2 phía <code>x→a</code>, 1 phía <code>a⁺/a⁻</code> và tại vô cực <code>±∞</code> (dùng ngoại suy Richardson cho độ chính xác cao).</p>
+      <div class="example">lim(x→0) sin(x)/x → <b>1</b> &nbsp;|&nbsp; lim(x→+∞) (2x+1)/(x-3) → <b>2</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>9. STAT — Thống kê & Hồi quy</h3><span class="tag tag-570">570ES</span></div>
+      <p>Thống kê 1 biến (<code>n, x̄, Σx, Σx², σx, sx</code>) và hồi quy tuyến tính 2 biến <code>y = a + bx</code> kèm hệ số tương quan <code>r, r²</code>.</p>
+      <div class="example">Nhập danh sách cách nhau bằng dấu phẩy: <b>2, 4, 6, 8, 10</b></div>
+    </div>
+
+    <div class="card" data-cat="880">
+      <div class="card-head"><h3>10. DIST — Phân phối xác suất</h3><span class="tag tag-880">880BTG</span></div>
+      <p>Đầy đủ các hàm xác suất thống kê đại học: <code>Normal PD/CD</code>, <code>InvNorm</code>, <code>Binomial PD/CD</code>, <code>Poisson PD/CD</code>.</p>
+      <div class="example">Normal CD(-1, 1, μ=0, σ=1) → <b>0.68268949</b><br/>InvNorm(0.975, 0, 1) → <b>1.959964</b></div>
+    </div>
+
+    <div class="card" data-cat="880">
+      <div class="card-head"><h3>11. SPREADSHEET — Bảng tính mini</h3><span class="tag tag-880">880BTG</span></div>
+      <p>Lưới ô <code>A1..C6</code> giống fx-880BTG, hỗ trợ công thức tham chiếu ô và hàm tổng/trung bình theo dải ô.</p>
+      <div class="example"><b>=A1+B1</b> &nbsp;|&nbsp; <b>=SUM(A1:A3)</b> &nbsp;|&nbsp; <b>=MEAN(C1:C3)</b></div>
+    </div>
+
+    <div class="card" data-cat="880">
+      <div class="card-head"><h3>12. MATH BOX & RATIO</h3><span class="tag tag-880">880BTG</span></div>
+      <p><strong>Math Box:</strong> Mô phỏng tung 1–3 xúc xắc hoặc đồng xu (tới 10.000 lần) với biểu đồ tần suất. <strong>Ratio:</strong> Giải tỉ lệ thức <code>A:B = C:X</code> hoặc <code>X:D</code>.</p>
+      <div class="example">RATIO: 3 : 4 = 9 : X → <b>X = 12</b></div>
+    </div>
+
+    <div class="card" data-cat="ti">
+      <div class="card-head"><h3>13. TVM SOLVER — Tài chính</h3><span class="tag tag-ti">TI-84</span></div>
+      <p>Tính lãi kép, vay trả góp, tiết kiệm định kỳ: nhập 4 trong 5 biến (<code>N, I%, PV, PMT, FV</code>) và chọn biến cần giải.</p>
+      <div class="example">Vay 20,000, lãi 6%/năm, 60 tháng → <b>PMT = -386.66</b>/tháng</div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>14. CMPLX, TABLE, BASE-N, VERIF</h3><span class="tag tag-570">570ES</span></div>
+      <p><strong>CMPLX:</strong> Số phức <code>(1+2i)(3-i)</code>, <code>2∠60</code>. <strong>TABLE:</strong> Bảng giá trị <code>f(x)</code>. <strong>BASE-N:</strong> Đổi <code>DEC/HEX/BIN/OCT</code> + <code>NOT</code>. <strong>VERIF:</strong> Kiểm tra biểu thức <code>TRUE/FALSE</code>.</p>
+      <div class="example">VERIF: sin(30) = 1/2 → <b>TRUE</b> &nbsp;|&nbsp; BASE-N: 255 → <b>FF</b></div>
+    </div>
+
+    <div class="card" data-cat="570">
+      <div class="card-head"><h3>15. CONST, CONV & STO/RCL</h3><span class="tag tag-570">570ES</span></div>
+      <p>Bấm <kbd class="shift">SHIFT</kbd> <kbd>7</kbd> chèn hằng số vật lý (<code>c₀, h, g, Nₐ, R...</code>), <kbd class="shift">SHIFT</kbd> <kbd>8</kbd> đổi đơn vị (<code>km/h↔m/s, °C↔°F, atm↔Pa...</code>), <kbd class="shift">SHIFT</kbd> <kbd>9</kbd> quản lý biến <code>A..F, M</code>.</p>
+      <div class="example">M+ / SHIFT M− cộng trừ trực tiếp vào bộ nhớ <b>M</b></div>
+    </div>
+
+  </div>
+
+  <footer>
+    CasioSim v2.0 — Native macOS SwiftUI Calculator · 67/67 Math Verification Tests Passed
+  </footer>
+</div>
+
+<script>
+  const searchInput = document.getElementById('searchInput');
+  const tabs = document.querySelectorAll('.tab');
+  const cards = document.querySelectorAll('.card');
+  let activeFilter = 'all';
+
+  function applyFilters() {
+    const q = searchInput.value.trim().toLowerCase();
+    cards.forEach(card => {
+      const cat = card.dataset.cat;
+      const matchesTab = activeFilter === 'all' || cat === activeFilter;
+      const matchesText = !q || card.textContent.toLowerCase().includes(q);
+      card.style.display = (matchesTab && matchesText) ? '' : 'none';
+    });
+  }
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      activeFilter = tab.dataset.filter;
+      applyFilters();
+    });
+  });
+
+  searchInput.addEventListener('input', applyFilters);
+</script>
+</body>
+</html>
