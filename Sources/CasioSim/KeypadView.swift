@@ -82,7 +82,7 @@ struct KeypadView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .stroke(pal.primaryKey.opacity(0.28), lineWidth: 0.8)
+                        .stroke(pal.keyBorder == .clear ? pal.primaryKey.opacity(0.28) : pal.keyBorder, lineWidth: 0.8)
                 )
         }
         .buttonStyle(KeyPressStyle())
@@ -134,7 +134,7 @@ struct KeypadView: View {
                             state.openMode(state.mode == .home ? .calculate : .home)
                         }
                     }
-                    topSmallKey("ON", topLabel: "RESET", labelColor: shiftLabelColor, active: false) {
+                    topSmallKey("ON", topLabel: "ON", labelColor: pal.onLabel, active: false) {
                         state.allClear()
                         state.openMode(.calculate)
                     }
@@ -154,15 +154,15 @@ struct KeypadView: View {
 
     private var crossReplayPad: some View {
         ZStack {
-            // Cross background (iconic Vinacal / 570ES shape)
+            // Cross background (iconic Vinacal / 570ES / Flexio shape)
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(primaryBlue)
+                .fill(pal.dpadBg)
                 .frame(width: 82, height: 30)
-                .shadow(color: .black.opacity(0.22), radius: 2, y: 1.5)
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1.5)
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(primaryBlue)
+                .fill(pal.dpadBg)
                 .frame(width: 30, height: 82)
-                .shadow(color: .black.opacity(0.22), radius: 2, y: 1.5)
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1.5)
 
             VStack(spacing: 0) {
                 dpadArrow("chevron.up") { state.moveUp() }
@@ -172,12 +172,12 @@ struct KeypadView: View {
                         state.pressOKOrEXE()
                     } label: {
                         Circle()
-                            .fill(deepBlue)
+                            .fill(pal.dpadOkBg)
                             .frame(width: 24, height: 24)
                             .overlay(
                                 Text("OK")
                                     .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.92))
+                                    .foregroundStyle(pal.dpadInk.opacity(0.92))
                             )
                     }
                     .buttonStyle(.plain)
@@ -193,7 +193,7 @@ struct KeypadView: View {
         Button(action: action) {
             Image(systemName: sf)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(pal.dpadInk)
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
@@ -371,12 +371,16 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(active ? .white : pal.topKeyInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 22)
-                    .background(active ? Color(red: 0.90, green: 0.56, blue: 0.12) : primaryBlue)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .shadow(color: .black.opacity(0.18), radius: 1, y: 1)
+                    .background(active ? Color(red: 0.90, green: 0.56, blue: 0.12) : pal.topKey)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(pal.keyBorder, lineWidth: 0.8)
+                    )
+                    .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
             }
             .buttonStyle(KeyPressStyle())
         }
@@ -400,14 +404,18 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(active ? .white : pal.deepKeyInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
                     .frame(height: 26)
                     .background(active ? Color(red: 0.85, green: 0.52, blue: 0.12) : deepBlue)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(pal.keyBorder, lineWidth: 0.8)
+                    )
+                    .shadow(color: .black.opacity(0.16), radius: 1, y: 1)
             }
             .buttonStyle(KeyPressStyle())
         }
@@ -422,12 +430,16 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: fontSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(pal.primaryKeyInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
                     .background(primaryBlue)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .shadow(color: .black.opacity(0.22), radius: 1.2, y: 1.5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(pal.keyBorder, lineWidth: 0.9)
+                    )
+                    .shadow(color: .black.opacity(0.16), radius: 1.2, y: 1.5)
             }
             .buttonStyle(KeyPressStyle())
         }
@@ -442,12 +454,16 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: fontSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(pal.opKeyInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
-                    .background(primaryBlue.opacity(0.92))
+                    .background(pal.opKey)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .shadow(color: .black.opacity(0.22), radius: 1.2, y: 1.5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(pal.keyBorder, lineWidth: 0.9)
+                    )
+                    .shadow(color: .black.opacity(0.16), radius: 1.2, y: 1.5)
             }
             .buttonStyle(KeyPressStyle())
         }
@@ -462,7 +478,7 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: 13.5, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(pal.accentClearInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
                     .background(accentClear)
@@ -471,7 +487,7 @@ struct KeypadView: View {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(Color.white.opacity(0.45), lineWidth: 1)
                     )
-                    .shadow(color: .black.opacity(0.22), radius: 1.2, y: 1.5)
+                    .shadow(color: .black.opacity(0.18), radius: 1.2, y: 1.5)
             }
             .buttonStyle(KeyPressStyle())
         }
@@ -484,12 +500,16 @@ struct KeypadView: View {
             Button(action: action) {
                 Text(title)
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(pal.eqKeyInk)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
-                    .background(deepBlue)
+                    .background(pal.eqKey)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1.5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(pal.keyBorder, lineWidth: 0.9)
+                    )
+                    .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1.5)
             }
             .buttonStyle(KeyPressStyle())
         }

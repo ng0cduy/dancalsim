@@ -36,12 +36,12 @@ const HOME_MODES: { id: Mode; label: string }[] = [
   { id: "TVM", label: "TVM" }
 ];
 
-type ThemeId = "white-blue" | "white-red" | "dark" | "custom";
+type ThemeId = "flexio" | "white-red" | "white-blue" | "dark" | "custom";
 
 const state = {
   mode: "COMP" as Mode,
   prevMode: "COMP" as Mode,
-  theme: ((localStorage.getItem("CasioSim.theme") as ThemeId) || "white-red") as ThemeId,
+  theme: ((localStorage.getItem("CasioSim.theme.v2") as ThemeId) || "flexio") as ThemeId,
   customBody: localStorage.getItem("CasioSim.cBody") || "#f7f0f2",
   customKey: localStorage.getItem("CasioSim.cKey") || "#c72938",
   customAccent: localStorage.getItem("CasioSim.cAcc") || "#e65245",
@@ -331,6 +331,7 @@ function renderLCDContent(): string {
       <div class="lcd-row" style="margin-bottom:6px">
         <b>Theme:</b>
         <select class="lcd-select" id="themeSel">
+          <option value="flexio" ${state.theme === "flexio" ? "selected" : ""}>Flexio White</option>
           <option value="white-red" ${state.theme === "white-red" ? "selected" : ""}>T1 Red & White</option>
           <option value="white-blue" ${state.theme === "white-blue" ? "selected" : ""}>White & Blue</option>
           <option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark Charcoal</option>
@@ -604,10 +605,11 @@ function renderLCDContent(): string {
 }
 
 function applyTheme() {
-  document.body.classList.remove("white-red", "dark");
+  document.body.classList.remove("flexio", "white-red", "dark");
   const rootStyle = document.documentElement.style;
   ["--body-top", "--body-bot", "--key-blue", "--key-deep", "--key-clear", "--brand-red", "--ti-bg", "--ti-ink"].forEach(k => rootStyle.removeProperty(k));
-  if (state.theme === "white-red") document.body.classList.add("white-red");
+  if (state.theme === "flexio") document.body.classList.add("flexio");
+  else if (state.theme === "white-red") document.body.classList.add("white-red");
   else if (state.theme === "dark") document.body.classList.add("dark");
   else if (state.theme === "custom") {
     rootStyle.setProperty("--body-top", state.customBody);
@@ -619,7 +621,7 @@ function applyTheme() {
     rootStyle.setProperty("--ti-bg", `${state.customKey}26`);
     rootStyle.setProperty("--ti-ink", state.customKey);
   }
-  localStorage.setItem("CasioSim.theme", state.theme);
+  localStorage.setItem("CasioSim.theme.v2", state.theme);
 }
 
 function render() {
@@ -674,7 +676,7 @@ function render() {
               <div class="cluster-col">
                 <div class="pair">
                   <div class="key-wrap"><span class="key-lbl">SETUP</span><button class="kbtn top" data-act="mode">MODE</button></div>
-                  <div class="key-wrap"><span class="key-lbl">RESET</span><button class="kbtn top" data-act="on">ON</button></div>
+                  <div class="key-wrap"><span class="key-lbl"><span class="on-lbl">ON</span></span><button class="kbtn top" data-act="on">ON</button></div>
                 </div>
                 <div class="pair">
                   <div class="key-wrap"><span class="key-lbl">x!</span><button class="kbtn sci" data-act="inv">x⁻¹</button></div>
@@ -716,19 +718,19 @@ function render() {
               <div class="key-wrap"><span class="key-lbl">MATRIX</span><button class="kbtn num" data-num="4">4</button></div>
               <div class="key-wrap"><span class="key-lbl">VECTOR</span><button class="kbtn num" data-num="5">5</button></div>
               <div class="key-wrap"><span class="key-lbl">EQN</span><button class="kbtn num" data-num="6">6</button></div>
-              <div class="key-wrap"><span class="key-lbl">nPr</span><button class="kbtn num" data-act="mul">×</button></div>
-              <div class="key-wrap"><span class="key-lbl">nCr</span><button class="kbtn num" data-act="div">÷</button></div>
+              <div class="key-wrap"><span class="key-lbl">nPr</span><button class="kbtn op" data-act="mul">×</button></div>
+              <div class="key-wrap"><span class="key-lbl">nCr</span><button class="kbtn op" data-act="div">÷</button></div>
 
               <div class="key-wrap"><span class="key-lbl">STAT</span><button class="kbtn num" data-num="1">1</button></div>
               <div class="key-wrap"><span class="key-lbl">CMPLX</span><button class="kbtn num" data-num="2">2</button></div>
               <div class="key-wrap"><span class="key-lbl">BASE</span><button class="kbtn num" data-num="3">3</button></div>
-              <div class="key-wrap"><span class="key-lbl">Pol</span><button class="kbtn num" data-act="add">+</button></div>
-              <div class="key-wrap"><span class="key-lbl">Rec</span><button class="kbtn num" data-act="sub">−</button></div>
+              <div class="key-wrap"><span class="key-lbl">Pol</span><button class="kbtn op" data-act="add">+</button></div>
+              <div class="key-wrap"><span class="key-lbl">Rec</span><button class="kbtn op" data-act="sub">−</button></div>
 
               <div class="key-wrap"><span class="key-lbl">Rnd</span><button class="kbtn num" data-num="0">0</button></div>
               <div class="key-wrap"><span class="key-lbl">Ran#</span><button class="kbtn num" data-act="dot">.</button></div>
               <div class="key-wrap"><span class="key-lbl">π</span><button class="kbtn num" style="font-size:12px" data-act="exp10">×10ˣ</button></div>
-              <div class="key-wrap"><span class="key-lbl">PreAns</span><button class="kbtn num" style="font-size:13px" data-act="ans">Ans</button></div>
+              <div class="key-wrap"><span class="key-lbl">PreAns</span><button class="kbtn op" style="font-size:13px" data-act="ans">Ans</button></div>
               <div class="key-wrap"><span class="key-lbl"></span><button class="kbtn eq" data-act="eq">=</button></div>
             </div>
           </div>
@@ -845,7 +847,7 @@ function bindGraphInteractions(canvas: HTMLCanvasElement) {
 
 function bindEvents() {
   document.getElementById("btnTheme")?.addEventListener("click", () => {
-    const order: ThemeId[] = ["white-blue", "white-red", "dark", "custom"];
+    const order: ThemeId[] = ["flexio", "white-red", "white-blue", "dark", "custom"];
     state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
     render();
   });

@@ -105,7 +105,7 @@ struct iOSCalculatorShellView: View {
             } label: {
                 Image(systemName: "paintpalette.fill")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isLight ? pal.primaryKey : .white.opacity(0.85))
+                    .foregroundStyle(isLight ? pal.brandMain : .white.opacity(0.85))
                     .frame(width: 28, height: 28)
                     .background(isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.12))
                     .clipShape(Circle())

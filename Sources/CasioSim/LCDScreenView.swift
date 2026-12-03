@@ -61,7 +61,7 @@ struct LCDScreenView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.black.opacity(0.55), lineWidth: 2)
+                .stroke(state.palette.lcdBorder, lineWidth: 2)
         )
         .shadow(color: .black.opacity(0.25), radius: 2, x: 0, y: 1)
     }

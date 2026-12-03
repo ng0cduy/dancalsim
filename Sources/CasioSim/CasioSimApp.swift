@@ -160,7 +160,7 @@ struct CalculatorShellView: View {
             } label: {
                 Image(systemName: "paintpalette.fill")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(isLight ? pal.primaryKey : .white.opacity(0.85))
+                    .foregroundStyle(isLight ? pal.brandMain : .white.opacity(0.85))
                     .frame(width: 22, height: 22)
                     .background(isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.12))
                     .clipShape(Circle())

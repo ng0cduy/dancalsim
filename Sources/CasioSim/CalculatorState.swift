@@ -91,6 +91,7 @@ public enum CalcAppMode: String, CaseIterable, Identifiable {
 }
 
 public enum CalculatorTheme: String, CaseIterable, Identifiable {
+    case flexio = "Flexio White"
     case whiteRed = "T1 Red & White"
     case whiteBlue = "White & Blue"
     case darkCW = "Dark Charcoal"
@@ -102,16 +103,91 @@ public struct ThemePalette {
     public let isLight: Bool
     public let bodyTop: Color
     public let bodyBottom: Color
+    public let topKey: Color
+    public let topKeyInk: Color
     public let primaryKey: Color
+    public let primaryKeyInk: Color
     public let deepKey: Color
+    public let deepKeyInk: Color
+    public let opKey: Color
+    public let opKeyInk: Color
+    public let eqKey: Color
+    public let eqKeyInk: Color
     public let accentClear: Color
+    public let accentClearInk: Color
+    public let dpadBg: Color
+    public let dpadOkBg: Color
+    public let dpadInk: Color
+    public let keyBorder: Color
+    public let lcdBorder: Color
     public let shiftLabel: Color
     public let alphaLabel: Color
+    public let onLabel: Color
     public let brandMain: Color
     public let brandAccent: Color
     public let tiStripBg: Color
     public let tiStripInk: Color
     public let tiActiveBg: Color
+
+    public init(
+        isLight: Bool,
+        bodyTop: Color,
+        bodyBottom: Color,
+        primaryKey: Color,
+        deepKey: Color,
+        accentClear: Color,
+        shiftLabel: Color,
+        alphaLabel: Color,
+        brandMain: Color,
+        brandAccent: Color,
+        tiStripBg: Color,
+        tiStripInk: Color,
+        tiActiveBg: Color,
+        topKey: Color? = nil,
+        topKeyInk: Color = .white,
+        primaryKeyInk: Color = .white,
+        deepKeyInk: Color = .white,
+        opKey: Color? = nil,
+        opKeyInk: Color = .white,
+        eqKey: Color? = nil,
+        eqKeyInk: Color = .white,
+        accentClearInk: Color = .white,
+        dpadBg: Color? = nil,
+        dpadOkBg: Color? = nil,
+        dpadInk: Color = .white,
+        keyBorder: Color = .clear,
+        lcdBorder: Color = Color.black.opacity(0.55),
+        onLabel: Color? = nil
+    ) {
+        self.isLight = isLight
+        self.bodyTop = bodyTop
+        self.bodyBottom = bodyBottom
+        self.topKey = topKey ?? primaryKey
+        self.topKeyInk = topKeyInk
+        self.primaryKey = primaryKey
+        self.primaryKeyInk = primaryKeyInk
+        self.deepKey = deepKey
+        self.deepKeyInk = deepKeyInk
+        self.opKey = opKey ?? primaryKey.opacity(0.92)
+        self.opKeyInk = opKeyInk
+        self.eqKey = eqKey ?? deepKey
+        self.eqKeyInk = eqKeyInk
+        self.accentClear = accentClear
+        self.accentClearInk = accentClearInk
+        self.dpadBg = dpadBg ?? primaryKey
+        self.dpadOkBg = dpadOkBg ?? deepKey
+        self.dpadInk = dpadInk
+        self.keyBorder = keyBorder
+        self.lcdBorder = lcdBorder
+        self.shiftLabel = shiftLabel
+        self.alphaLabel = alphaLabel
+        self.onLabel = onLabel ?? shiftLabel
+        self.brandMain = brandMain
+        self.brandAccent = brandAccent
+        self.tiStripBg = tiStripBg
+        self.tiStripInk = tiStripInk
+        self.tiActiveBg = tiActiveBg
+    }
 }
 
 public struct GraphFunctionItem: Identifiable, Equatable {
@@ -193,11 +269,11 @@ public final class CalculatorState {
     public var isAlpha: Bool = false
     public var isHyp: Bool = false
     public var theme: CalculatorTheme = {
-        if let saved = UserDefaults.standard.string(forKey: "CasioSim.theme"),
+        if let saved = UserDefaults.standard.string(forKey: "CasioSim.theme.v2"),
            let t = CalculatorTheme(rawValue: saved) { return t }
-        return .whiteRed
+        return .flexio
     }() {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "CasioSim.theme") }
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "CasioSim.theme.v2") }
     }
     public var customIsLight: Bool = true
     public var customBodyColor: Color = Color(red: 0.96, green: 0.94, blue: 0.95)
@@ -206,6 +282,38 @@ public final class CalculatorState {
 
     public var palette: ThemePalette {
         switch theme {
+        case .flexio:
+            // FLEXIO Fx799VN Matte White, Silver-Gray & Golden Amber Palette
+            return ThemePalette(
+                isLight: true,
+                bodyTop: Color(red: 0.969, green: 0.973, blue: 0.980),      // #F7F8FA
+                bodyBottom: Color(red: 0.922, green: 0.933, blue: 0.949),   // #EBEEF2
+                primaryKey: Color(red: 0.875, green: 0.890, blue: 0.910),   // #DFE3E8 pearl-gray numbers
+                deepKey: Color(red: 0.765, green: 0.784, blue: 0.808),      // #C3C8CE silver-gray sci keys
+                accentClear: Color(red: 0.957, green: 0.718, blue: 0.169),  // #F4B72B golden-amber DEL/AC
+                shiftLabel: Color(red: 0.235, green: 0.259, blue: 0.290),   // #3C424A charcoal SHIFT
+                alphaLabel: Color(red: 0.769, green: 0.518, blue: 0.176),   // #C4842D ochre ALPHA
+                brandMain: Color(red: 0.290, green: 0.314, blue: 0.345),    // #4A5058 graphite brand
+                brandAccent: Color(red: 0.431, green: 0.459, blue: 0.490),  // #6E757D silver model
+                tiStripBg: Color(red: 0.906, green: 0.918, blue: 0.937),    // #E7EAEF
+                tiStripInk: Color(red: 0.204, green: 0.227, blue: 0.251),   // #343A40
+                tiActiveBg: Color(red: 0.957, green: 0.718, blue: 0.169),   // #F4B72B
+                topKey: Color(red: 0.706, green: 0.725, blue: 0.749),       // #B4B9BF silver top pills
+                topKeyInk: Color(red: 0.145, green: 0.165, blue: 0.188),
+                primaryKeyInk: Color(red: 0.137, green: 0.157, blue: 0.180),
+                deepKeyInk: Color(red: 0.145, green: 0.165, blue: 0.188),
+                opKey: Color(red: 0.980, green: 0.984, blue: 0.988),        // #FAFBFC crisp white operators
+                opKeyInk: Color(red: 0.137, green: 0.157, blue: 0.180),
+                eqKey: Color(red: 0.980, green: 0.984, blue: 0.988),        // #FAFBFC crisp white =
+                eqKeyInk: Color(red: 0.137, green: 0.157, blue: 0.180),
+                accentClearInk: .white,
+                dpadBg: Color(red: 0.698, green: 0.718, blue: 0.741),       // #B2B7BD silver D-pad
+                dpadOkBg: Color(red: 0.612, green: 0.635, blue: 0.663),     // #9CA2A9
+                dpadInk: Color(red: 0.149, green: 0.169, blue: 0.192),
+                keyBorder: Color(red: 0.157, green: 0.188, blue: 0.220).opacity(0.16),
+                lcdBorder: Color(red: 0.553, green: 0.576, blue: 0.608),    // #8D939B matte gray bezel
+                onLabel: Color(red: 0.851, green: 0.325, blue: 0.310)       // #D9534F coral ON
+            )
         case .whiteBlue:
             return ThemePalette(
                 isLight: true,

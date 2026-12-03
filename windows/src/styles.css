@@ -9,13 +9,70 @@
   --key-blue: #2170c7;
   --key-deep: #1759a8;
   --key-clear: #198fd9;
+  --key-top-bg: var(--key-blue);
+  --key-top-ink: #ffffff;
+  --key-sci-bg: var(--key-deep);
+  --key-sci-ink: #ffffff;
+  --key-num-bg: var(--key-blue);
+  --key-num-ink: #ffffff;
+  --key-op-bg: var(--key-blue);
+  --key-op-ink: #ffffff;
+  --key-eq-bg: var(--key-deep);
+  --key-eq-ink: #ffffff;
+  --key-clear-ink: #ffffff;
+  --key-border: transparent;
+  --dpad-bg: var(--key-blue);
+  --dpad-ok-bg: var(--key-deep);
+  --dpad-ink: #ffffff;
   --shift-gold: #b8730d;
   --alpha-red: #c72938;
+  --on-red: var(--shift-gold);
   --lcd-bg: #c8d4c6;
   --lcd-ink: #141c19;
   --lcd-muted: #47544c;
+  --lcd-border: rgba(0, 0, 0, 0.55);
   --ti-bg: #d6e3f2;
   --ti-ink: #1e4d84;
+  --ti-active-bg: #146bc9;
+  --ti-active-ink: #ffffff;
+}
+
+/* Flexio Fx799VN Matte White, Silver & Golden Amber Edition */
+body.flexio {
+  --body-top: #f7f8fa;
+  --body-bot: #ebeef2;
+  --card-bg: rgba(255, 255, 255, 0.92);
+  --card-border: rgba(45, 52, 60, 0.12);
+  --ink: #2b3036;
+  --brand-red: #4a5058;
+  --brand-blue: #6e757d;
+  --key-blue: #dfe3e8;
+  --key-deep: #c3c8ce;
+  --key-clear: #f4b72b;
+  --key-top-bg: #b4b9bf;
+  --key-top-ink: #252a30;
+  --key-sci-bg: #c3c8ce;
+  --key-sci-ink: #252a30;
+  --key-num-bg: #dfe3e8;
+  --key-num-ink: #23282e;
+  --key-op-bg: #fafbfc;
+  --key-op-ink: #23282e;
+  --key-eq-bg: #fafbfc;
+  --key-eq-ink: #23282e;
+  --key-clear-ink: #ffffff;
+  --key-border: rgba(40, 48, 56, 0.16);
+  --dpad-bg: #b2b7bd;
+  --dpad-ok-bg: #9ca2a9;
+  --dpad-ink: #262b31;
+  --shift-gold: #3c424a;
+  --alpha-red: #c4842d;
+  --on-red: #d9534f;
+  --lcd-bg: #c8cfc6;
+  --lcd-border: #8d939b;
+  --ti-bg: #e7eaef;
+  --ti-ink: #343a40;
+  --ti-active-bg: #f4b72b;
+  --ti-active-ink: #ffffff;
 }
 
 /* T1 Worlds White-Red-Black-Gold Edition */
@@ -192,7 +249,7 @@ html, body, #app {
   background: var(--lcd-bg);
   color: var(--lcd-ink);
   border-radius: 8px;
-  border: 2px solid rgba(0, 0, 0, 0.55);
+  border: 2px solid var(--lcd-border);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
@@ -368,7 +425,7 @@ html, body, #app {
 .ti-btn {
   height: 22px;
   border-radius: 5px;
-  border: 1px solid rgba(33, 112, 199, 0.3);
+  border: 1px solid var(--key-border);
   background: var(--ti-bg);
   color: var(--ti-ink);
   font-size: 9.5px;
@@ -376,8 +433,9 @@ html, body, #app {
   cursor: pointer;
 }
 .ti-btn.active {
-  background: #146bc9;
-  color: #fff;
+  background: var(--ti-active-bg);
+  color: var(--ti-active-ink);
+  border-color: transparent;
 }
 
 .top-cluster {
@@ -398,9 +456,9 @@ html, body, #app {
 }
 .dpad-h, .dpad-v {
   position: absolute;
-  background: var(--key-blue);
+  background: var(--dpad-bg);
   border-radius: 10px;
-  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .dpad-h { left: 2px; top: 27px; width: 80px; height: 30px; }
 .dpad-v { left: 27px; top: 2px; width: 30px; height: 80px; }
@@ -408,7 +466,7 @@ html, body, #app {
   position: absolute;
   border: none;
   background: transparent;
-  color: #fff;
+  color: var(--dpad-ink);
   font-weight: 900;
   font-size: 11px;
   cursor: pointer;
@@ -423,7 +481,8 @@ html, body, #app {
 .dpad .ok {
   left: 30px; top: 30px; width: 24px; height: 24px;
   border-radius: 50%;
-  background: var(--key-deep);
+  background: var(--dpad-ok-bg);
+  color: var(--dpad-ink);
   font-size: 8.5px;
 }
 
@@ -440,25 +499,27 @@ html, body, #app {
   line-height: 10px;
 }
 .key-lbl .alpha { color: var(--alpha-red); margin-left: 3px; }
+.key-lbl .on-lbl { color: var(--on-red); }
 
 .kbtn {
   width: 100%;
-  border: none;
+  border: 1px solid var(--key-border);
   border-radius: 6px;
   color: #fff;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.32);
   transition: transform 0.06s;
 }
 .kbtn:active { transform: scale(0.94); }
-.kbtn.top { height: 22px; font-size: 9.5px; background: var(--key-blue); }
-.kbtn.top.on { background: #e68f1e; }
-.kbtn.sci { height: 26px; font-size: 11px; background: var(--key-deep); }
-.kbtn.sci.on { background: #d98218; }
-.kbtn.num { height: 36px; font-size: 16px; background: var(--key-blue); border-radius: 7px; }
-.kbtn.clear { height: 36px; font-size: 13px; font-weight: 800; background: var(--key-clear); border: 1px solid rgba(255,255,255,0.45); border-radius: 7px; }
-.kbtn.eq { height: 36px; font-size: 19px; font-weight: 900; background: var(--key-deep); border-radius: 7px; }
+.kbtn.top { height: 22px; font-size: 9.5px; background: var(--key-top-bg); color: var(--key-top-ink); border-radius: 10px; }
+.kbtn.top.on { background: #e68f1e; color: #fff; border-color: transparent; }
+.kbtn.sci { height: 26px; font-size: 11px; background: var(--key-sci-bg); color: var(--key-sci-ink); }
+.kbtn.sci.on { background: #d98218; color: #fff; border-color: transparent; }
+.kbtn.num { height: 36px; font-size: 16px; background: var(--key-num-bg); color: var(--key-num-ink); border-radius: 7px; }
+.kbtn.op { height: 36px; font-size: 17px; background: var(--key-op-bg); color: var(--key-op-ink); border-radius: 7px; }
+.kbtn.clear { height: 36px; font-size: 13px; font-weight: 800; background: var(--key-clear); color: var(--key-clear-ink); border: 1px solid rgba(255,255,255,0.45); border-radius: 7px; }
+.kbtn.eq { height: 36px; font-size: 19px; font-weight: 900; background: var(--key-eq-bg); color: var(--key-eq-ink); border-radius: 7px; }
 
 /* Graph */
 .graph-wrap {
@@ -496,7 +557,7 @@ html, body, #app {
 }
 /* Mobile / iPhone 14 (390x844) portrait optimization */
 @media (max-width: 480px) {
-  .kbtn.num, .kbtn.clear, .kbtn.eq { height: 42px; font-size: 17px; }
+  .kbtn.num, .kbtn.op, .kbtn.clear, .kbtn.eq { height: 42px; font-size: 17px; }
   .kbtn.sci { height: 29px; font-size: 11px; }
   .ti-btn { height: 25px; font-size: 10px; }
   .lcd { min-height: 175px; max-height: 270px; }
