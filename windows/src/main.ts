@@ -1210,8 +1210,23 @@ window.addEventListener("resize", () => {
   }
 });
 
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+const isTauri = "__TAURI_INTERNALS__" in window || location.hostname.endsWith("tauri.localhost");
+if ("serviceWorker" in navigator) {
+  if (isTauri) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.unregister());
+    }).catch(() => {});
+    if ("caches" in window) {
+      caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+    }
+  } else if (location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 }
 
-render();
+try {
+  render();
+} catch (err) {
+  const root = document.getElementById("app");
+  if (root) root.innerHTML = `<pre style="padding:16px;color:#b00;white-space:pre-wrap">Render error: ${String(err)}</pre>`;
+}
