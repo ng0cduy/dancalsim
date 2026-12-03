@@ -2,6 +2,8 @@ name: Release (Windows, iOS, macOS)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -10,6 +12,10 @@ on:
         description: 'Release tag (e.g. v2.1.0)'
         required: true
         default: 'v2.1.0'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -113,8 +119,10 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "tag=v2.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -122,4 +130,5 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "Dan Cal Sim ${{ steps.meta.outputs.tag }}"
           generate_release_notes: true
+          make_latest: true
           files: release-files/*
