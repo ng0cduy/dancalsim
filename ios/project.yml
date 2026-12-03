@@ -15,7 +15,7 @@ targets:
     platform: iOS
     deploymentTarget: "17.0"
     sources:
-      - path: Sources
+      - path: Sources/CasioSimiOSApp.swift
       - path: ../Sources/CasioSim/CalculatorState.swift
       - path: ../Sources/CasioSim/LCDScreenView.swift
       - path: ../Sources/CasioSim/KeypadView.swift
