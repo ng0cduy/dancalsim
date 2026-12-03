@@ -1,9 +1,6 @@
 name: Build Windows Native (Tauri v2)
 
 on:
-  push:
-    paths:
-      - 'windows/**'
   workflow_dispatch:
 
 jobs:

@@ -1,11 +1,6 @@
 name: Build iOS Native IPA (iPhone)
 
 on:
-  push:
-    paths:
-      - 'ios/**'
-      - 'Sources/**'
-      - 'Package.swift'
   workflow_dispatch:
 
 jobs:
