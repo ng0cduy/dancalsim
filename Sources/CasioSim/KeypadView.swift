@@ -97,11 +97,11 @@ struct KeypadView: View {
                 HStack(spacing: 5) {
                     topSmallKey("SHIFT", topLabel: "SHIFT", labelColor: shiftLabelColor, active: state.isShift) {
                         state.isShift.toggle()
-                        if state.isShift { state.isAlpha = false }
+                        if state.isShift { state.isAlpha = false; state.isSto = false }
                     }
                     topSmallKey("ALPHA", topLabel: "ALPHA", labelColor: alphaLabelColor, active: state.isAlpha) {
                         state.isAlpha.toggle()
-                        if state.isAlpha { state.isShift = false }
+                        if state.isAlpha { state.isShift = false; state.isSto = false }
                     }
                 }
                 HStack(spacing: 5) {
@@ -135,13 +135,20 @@ struct KeypadView: View {
                         }
                     }
                     topSmallKey("ON", topLabel: "ON", labelColor: pal.onLabel, active: false) {
+                        state.isSto = false
                         state.allClear()
                         state.openMode(.calculate)
                     }
                 }
                 HStack(spacing: 5) {
-                    sciKey("x⁻¹", shift: "x!") {
-                        state.insert(state.isShift ? "!" : "⁻¹")
+                    sciKey("x", shift: "x⁻¹", alpha: "x!") {
+                        if state.isShift {
+                            state.insert("⁻¹")
+                        } else if state.isAlpha {
+                            state.insert("!")
+                        } else {
+                            state.insert("x")
+                        }
                     }
                     sciKey("log□", shift: "Σ") {
                         state.insert(state.isShift ? "Σ(" : "log(")
@@ -231,40 +238,40 @@ struct KeypadView: View {
                 }
             }
 
-            // Row 2: (-), °'", hyp, sin, cos, tan
+            // Row 2: (-)[A], D/R/G[B], hyp[C], sin[D], cos[E], tan[F]
             HStack(spacing: 5) {
-                sciKey("(−)", shift: "abs") {
+                sciKey("(−)", shift: "abs", alpha: "A", varKey: "A") {
                     state.insert(state.isShift ? "abs(" : "-")
                 }
-                sciKey("D/R/G", shift: "∠") {
+                sciKey("D/R/G", shift: "∠", alpha: "B", varKey: "B") {
                     if state.isShift {
                         state.insert("∠")
                     } else {
                         state.cycleAngleUnit()
                     }
                 }
-                sciKey("hyp", shift: "i", active: state.isHyp) {
-                    if state.isShift || state.isAlpha {
+                sciKey("hyp", shift: "i", alpha: "C", varKey: "C", active: state.isHyp) {
+                    if state.isShift {
                         state.insert("i")
                     } else {
                         state.isHyp.toggle()
                     }
                 }
-                sciKey("sin", shift: "sin⁻¹") {
+                sciKey("sin", shift: "sin⁻¹", alpha: "D", varKey: "D") {
                     if state.isHyp {
                         state.insert(state.isShift ? "asinh(" : "sinh(")
                     } else {
                         state.insert(state.isShift ? "sin⁻¹(" : "sin(")
                     }
                 }
-                sciKey("cos", shift: "cos⁻¹") {
+                sciKey("cos", shift: "cos⁻¹", alpha: "E", varKey: "E") {
                     if state.isHyp {
                         state.insert(state.isShift ? "acosh(" : "cosh(")
                     } else {
                         state.insert(state.isShift ? "cos⁻¹(" : "cos(")
                     }
                 }
-                sciKey("tan", shift: "tan⁻¹") {
+                sciKey("tan", shift: "tan⁻¹", alpha: "F", varKey: "F") {
                     if state.isHyp {
                         state.insert(state.isShift ? "atanh(" : "tanh(")
                     } else {
@@ -273,26 +280,36 @@ struct KeypadView: View {
                 }
             }
 
-            // Row 3: RCL(x), ENG, (, ), S⇔D, M+(,)
+            // Row 3: STO/RECALL, ENG, ([x], )[y], S⇔D[z], M+[M]
             HStack(spacing: 5) {
-                sciKey("x", shift: "π", alpha: "X") {
-                    state.insert(state.isShift ? "π" : "x")
+                sciKey("STO", shift: "RECALL", active: state.isSto) {
+                    if state.isShift || state.isSto {
+                        state.isShift = false
+                        state.isSto = false
+                        state.openMode(.varsMenu)
+                    } else {
+                        state.isSto = true
+                        state.isShift = false
+                        state.isAlpha = false
+                    }
                 }
-                sciKey("ENG", shift: "e") {
+                sciKey("ENG", shift: "e", alpha: "i") {
                     if state.isShift {
                         state.insert("e")
+                    } else if state.isAlpha {
+                        state.insert("i")
                     } else {
                         state.displayFormat = state.displayFormat == .engineering ? .standard : .engineering
                         if let v = state.lastResult { state.formattedResult = state.formatValue(v) }
                     }
                 }
-                sciKey("(", shift: "%") {
+                sciKey("(", shift: "%", alpha: "x", varKey: "x") {
                     state.insert(state.isShift ? "%" : "(")
                 }
-                sciKey(")", shift: ",") {
+                sciKey(")", shift: ",", alpha: "y", varKey: "y") {
                     state.insert(state.isShift ? "," : ")")
                 }
-                sciKey("S⇔D", shift: "FMT") {
+                sciKey("S⇔D", shift: "FMT", alpha: "z", varKey: "z") {
                     if state.isShift {
                         state.cycleFormat()
                         state.isShift = false
@@ -300,7 +317,7 @@ struct KeypadView: View {
                         state.toggleSD()
                     }
                 }
-                sciKey("M+", shift: "M−") {
+                sciKey("M+", shift: "M−", alpha: "M", varKey: "M") {
                     state.addToM(state.isShift ? -1.0 : 1.0)
                     state.isShift = false
                 }
@@ -386,22 +403,33 @@ struct KeypadView: View {
         }
     }
 
-    private func sciKey(_ title: String, shift: String, alpha: String = "", active: Bool = false, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 1) {
+    private func sciKey(_ title: String, shift: String, alpha: String = "", varKey: String? = nil, active: Bool = false, action: @escaping () -> Void) -> some View {
+        let isBlueVar = (varKey != nil && ["A", "B", "C", "D", "E", "F"].contains(varKey!))
+        return VStack(spacing: 1) {
             HStack(spacing: 2) {
                 Text(shift)
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .font(.system(size: 7.8, weight: .bold, design: .rounded))
                     .foregroundStyle(shiftLabelColor)
                 if !alpha.isEmpty {
+                    Spacer(minLength: 1)
                     Text(alpha)
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(alphaLabelColor)
+                        .font(.system(size: 8.2, weight: .heavy, design: .rounded))
+                        .foregroundStyle(isBlueVar ? Color(red: 0.184, green: 0.427, blue: 0.710) : alphaLabelColor)
                 }
             }
+            .padding(.horizontal, 1)
             .lineLimit(1)
             .minimumScaleFactor(0.65)
 
-            Button(action: action) {
+            Button {
+                if let v = varKey, state.isSto {
+                    state.storeCurrentValue(to: v)
+                } else if let v = varKey, state.isAlpha {
+                    state.insert(v)
+                } else {
+                    action()
+                }
+            } label: {
                 Text(title)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(active ? .white : pal.deepKeyInk)

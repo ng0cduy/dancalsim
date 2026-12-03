@@ -191,6 +191,9 @@ html, body, #app {
   .left-col, .right-col {
     display: contents;
   }
+  .header { order: 1; }
+  .lcd { order: 2; }
+  .keypad { order: 3; }
 }
 
 /* Header */
@@ -489,16 +492,25 @@ html, body, #app {
 .sci-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .num-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 
-.key-wrap { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.key-wrap { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
 .key-lbl {
   font-size: 7.5px;
   font-weight: 800;
   color: var(--shift-gold);
   white-space: nowrap;
-  height: 10px;
-  line-height: 10px;
+  height: 11px;
+  line-height: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 1px;
 }
-.key-lbl .alpha { color: var(--alpha-red); margin-left: 3px; }
+.key-lbl.dual {
+  justify-content: space-between;
+}
+.key-lbl .alpha { color: var(--alpha-red); font-weight: 900; }
+.key-lbl .var-tag { color: #2f6db5; font-weight: 900; }
 .key-lbl .on-lbl { color: var(--on-red); }
 
 .kbtn {

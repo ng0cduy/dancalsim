@@ -72,6 +72,9 @@ struct LCDScreenView: View {
         HStack(spacing: 4) {
             badge("S", inverted: state.isShift).opacity(state.isShift ? 1.0 : 0.18)
             badge("A", inverted: state.isAlpha).opacity(state.isAlpha ? 1.0 : 0.18)
+            if state.isSto {
+                badge("STO", inverted: true)
+            }
             if state.isHyp {
                 badge("HYP", inverted: true)
             }

@@ -48,6 +48,7 @@ const state = {
   alwaysOnTop: false,
   isShift: false,
   isAlpha: false,
+  isSto: false,
   isHyp: false,
   angleUnit: "D" as AngleUnit,
   format: "Standard" as DisplayFormat,
@@ -133,7 +134,18 @@ function insert(txt: string) {
   }
   state.expr = state.expr.slice(0, state.cursor) + txt + state.expr.slice(state.cursor);
   state.cursor += txt.length;
-  state.isShift = false; state.isAlpha = false; state.isHyp = false;
+  state.isShift = false; state.isAlpha = false; state.isSto = false; state.isHyp = false;
+  render();
+}
+
+function storeToVar(name: string) {
+  if (!state.lastVal && state.expr.trim()) evalCurrent();
+  const val = state.lastVal ?? state.vars.Ans ?? Complex.zero;
+  state.vars[name] = val;
+  state.formatted = `${val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit)} → ${name}`;
+  state.isSto = false;
+  state.isShift = false;
+  state.isAlpha = false;
   render();
 }
 
@@ -679,7 +691,7 @@ function render() {
                   <div class="key-wrap"><span class="key-lbl"><span class="on-lbl">ON</span></span><button class="kbtn top" data-act="on">ON</button></div>
                 </div>
                 <div class="pair">
-                  <div class="key-wrap"><span class="key-lbl">x!</span><button class="kbtn sci" data-act="inv">x⁻¹</button></div>
+                  <div class="key-wrap"><span class="key-lbl dual"><span>x⁻¹</span><span class="alpha">x!</span></span><button class="kbtn sci" data-act="varx">x</button></div>
                   <div class="key-wrap"><span class="key-lbl">Σ</span><button class="kbtn sci" data-act="logb">log□</button></div>
                 </div>
               </div>
@@ -693,19 +705,19 @@ function render() {
               <div class="key-wrap"><span class="key-lbl">10ˣ</span><button class="kbtn sci" data-act="log">log</button></div>
               <div class="key-wrap"><span class="key-lbl">eˣ</span><button class="kbtn sci" data-act="ln">ln</button></div>
 
-              <div class="key-wrap"><span class="key-lbl">abs</span><button class="kbtn sci" data-act="neg">(−)</button></div>
-              <div class="key-wrap"><span class="key-lbl">∠</span><button class="kbtn sci" data-act="drg">D/R/G</button></div>
-              <div class="key-wrap"><span class="key-lbl">i</span><button class="kbtn sci ${state.isHyp ? "on" : ""}" data-act="hyp">hyp</button></div>
-              <div class="key-wrap"><span class="key-lbl">sin⁻¹</span><button class="kbtn sci" data-act="sin">sin</button></div>
-              <div class="key-wrap"><span class="key-lbl">cos⁻¹</span><button class="kbtn sci" data-act="cos">cos</button></div>
-              <div class="key-wrap"><span class="key-lbl">tan⁻¹</span><button class="kbtn sci" data-act="tan">tan</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>abs</span><span class="var-tag">A</span></span><button class="kbtn sci" data-act="neg" data-var="A">(−)</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>∠</span><span class="var-tag">B</span></span><button class="kbtn sci" data-act="drg" data-var="B">D/R/G</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>i</span><span class="var-tag">C</span></span><button class="kbtn sci ${state.isHyp ? "on" : ""}" data-act="hyp" data-var="C">hyp</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>sin⁻¹</span><span class="var-tag">D</span></span><button class="kbtn sci" data-act="sin" data-var="D">sin</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>cos⁻¹</span><span class="var-tag">E</span></span><button class="kbtn sci" data-act="cos" data-var="E">cos</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>tan⁻¹</span><span class="var-tag">F</span></span><button class="kbtn sci" data-act="tan" data-var="F">tan</button></div>
 
-              <div class="key-wrap"><span class="key-lbl">π</span><button class="kbtn sci" data-act="varx">x</button></div>
-              <div class="key-wrap"><span class="key-lbl">e</span><button class="kbtn sci" data-act="eng">ENG</button></div>
-              <div class="key-wrap"><span class="key-lbl">%</span><button class="kbtn sci" data-act="lp">(</button></div>
-              <div class="key-wrap"><span class="key-lbl">,</span><button class="kbtn sci" data-act="rp">)</button></div>
-              <div class="key-wrap"><span class="key-lbl">FMT</span><button class="kbtn sci" data-act="sd">S⇔D</button></div>
-              <div class="key-wrap"><span class="key-lbl">M−</span><button class="kbtn sci" data-act="mplus">M+</button></div>
+              <div class="key-wrap"><span class="key-lbl">RECALL</span><button class="kbtn sci ${state.isSto ? "on" : ""}" data-act="sto">STO</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>e</span><span class="alpha">i</span></span><button class="kbtn sci" data-act="eng">ENG</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>%</span><span class="alpha">x</span></span><button class="kbtn sci" data-act="lp" data-var="x">(</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>,</span><span class="alpha">y</span></span><button class="kbtn sci" data-act="rp" data-var="y">)</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>FMT</span><span class="alpha">z</span></span><button class="kbtn sci" data-act="sd" data-var="z">S⇔D</button></div>
+              <div class="key-wrap"><span class="key-lbl dual"><span>M−</span><span class="alpha">M</span></span><button class="kbtn sci" data-act="mplus" data-var="M">M+</button></div>
             </div>
 
             <div class="num-grid">
@@ -741,6 +753,7 @@ function render() {
             <div class="lcd-bar">
               <span class="badge ${state.isShift ? "inv" : "dim"}">S</span>
               <span class="badge ${state.isAlpha ? "inv" : "dim"}">A</span>
+              ${state.isSto ? `<span class="badge inv">STO</span>` : ""}
               <span class="badge inv" id="bAngle">${state.angleUnit}</span>
               <span class="badge" id="bFmt">${state.format === "Standard" ? "MATH" : state.format}</span>
               <span class="lcd-mode">${state.mode}</span>
@@ -1105,11 +1118,30 @@ function bindEvents() {
 
   document.querySelectorAll<HTMLButtonElement>("[data-act]").forEach(btn => btn.onclick = () => {
     const a = btn.dataset.act!;
-    if (a === "shift") { state.isShift = !state.isShift; if (state.isShift) state.isAlpha = false; render(); return; }
-    if (a === "alpha") { state.isAlpha = !state.isAlpha; if (state.isAlpha) state.isShift = false; render(); return; }
-    if (a === "hyp") { if (state.isShift || state.isAlpha) insert("i"); else { state.isHyp = !state.isHyp; render(); } return; }
+    const v = btn.dataset.var;
+    if (v && state.isSto) { storeToVar(v); return; }
+    if (v && state.isAlpha) { insert(v); return; }
+    if (a === "shift") { state.isShift = !state.isShift; if (state.isShift) { state.isAlpha = false; state.isSto = false; } render(); return; }
+    if (a === "alpha") { state.isAlpha = !state.isAlpha; if (state.isAlpha) { state.isShift = false; state.isSto = false; } render(); return; }
+    if (a === "sto") {
+      if (state.isShift) { state.isShift = false; state.isSto = false; openMode("VARS"); return; }
+      if (state.isSto) { state.isSto = false; openMode("VARS"); return; }
+      state.isSto = true; state.isShift = false; state.isAlpha = false; render(); return;
+    }
+    if (a === "hyp") { if (state.isShift) insert("i"); else { state.isHyp = !state.isHyp; render(); } return; }
     if (a === "mode") { openMode(state.mode === "HOME" ? "COMP" : "HOME"); return; }
-    if (a === "on" || a === "ac") { state.expr = ""; state.cursor = 0; state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; render(); return; }
+    if (a === "on" || a === "ac") { state.expr = ""; state.cursor = 0; state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
+    if (a === "varx") {
+      if (state.isShift) insert("⁻¹");
+      else if (state.isAlpha) insert("!");
+      else insert("x");
+      return;
+    }
+    if (a === "eng") {
+      if (state.isAlpha) insert("i");
+      else insert("e");
+      return;
+    }
     if (a === "del") { if (state.cursor > 0) { state.expr = state.expr.slice(0, state.cursor - 1) + state.expr.slice(state.cursor); state.cursor--; render(); } return; }
     if (a === "eq") { if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
     if (a === "calc") {

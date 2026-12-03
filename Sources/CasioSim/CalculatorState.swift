@@ -267,6 +267,7 @@ public final class CalculatorState {
     // Modifiers & Settings
     public var isShift: Bool = false
     public var isAlpha: Bool = false
+    public var isSto: Bool = false
     public var isHyp: Bool = false
     public var theme: CalculatorTheme = {
         if let saved = UserDefaults.standard.string(forKey: "CasioSim.theme.v2"),
@@ -1379,6 +1380,10 @@ public final class CalculatorState {
     public func storeCurrentValue(to name: String) {
         let val = lastResult ?? (try? engine.evaluate(expression, context: EvalContext(angleUnit: angleUnit, variables: variables))) ?? .zero
         variables[name] = val
+        formattedResult = "\(formatValue(val)) → \(name)"
+        isSto = false
+        isShift = false
+        isAlpha = false
     }
 
     public func addToM(_ sign: Double) {
