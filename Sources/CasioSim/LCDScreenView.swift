@@ -260,22 +260,16 @@ struct LCDScreenView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(state.history.suffix(2)) { item in
                         HStack {
-                            Text(item.expression)
-                                .lineLimit(1)
-                                .truncationMode(.head)
+                            MathRowView(row: item.nodes, size: 10.5, ink: lcdMutedInk)
                             Spacer()
-                            Text("= \(item.formatted)")
-                                .lineLimit(1)
+                            Text("=")
+                            MathRowView(row: MathEditor.resultNodes(item.formatted), size: 10.5, ink: lcdMutedInk)
                         }
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(lcdMutedInk)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            state.expression = item.expression
-                            state.cursorIndex = item.expression.count
-                            state.lastResult = item.value
-                            state.formattedResult = state.formatValue(item.value)
-                            state.errorMessage = nil
+                            state.loadHistoryItem(item)
                         }
                     }
                 }
@@ -285,23 +279,8 @@ struct LCDScreenView: View {
 
             // Current editable expression with cursor bar
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    let safeIdx = max(0, min(state.cursorIndex, state.expression.count))
-                    let splitIdx = state.expression.index(state.expression.startIndex, offsetBy: safeIdx)
-                    let leftPart = String(state.expression[..<splitIdx])
-                    let rightPart = String(state.expression[splitIdx...])
-
-                    Text(leftPart.isEmpty && rightPart.isEmpty ? "" : leftPart)
-                        .font(.system(size: 17, weight: .medium, design: .monospaced))
-                        .foregroundStyle(lcdInk)
-                    Rectangle()
-                        .fill(lcdInk)
-                        .frame(width: 1.8, height: 18)
-                    Text(rightPart)
-                        .font(.system(size: 17, weight: .medium, design: .monospaced))
-                        .foregroundStyle(lcdInk)
-                }
-                .frame(minHeight: 24, alignment: .leading)
+                MathRowView(row: state.editor.root, size: 17, ink: lcdInk, editor: state.editor)
+                    .frame(minHeight: 40, alignment: .leading)
             }
 
             Spacer(minLength: 4)
@@ -326,12 +305,12 @@ struct LCDScreenView: View {
                         }
                     }
                     Spacer()
-                    Text(state.formattedResult.isEmpty ? "0" : state.formattedResult)
-                        .font(.system(size: 22, weight: .bold, design: .monospaced))
-                        .foregroundStyle(lcdInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
-                        .textSelection(.enabled)
+                    MathRowView(
+                        row: MathEditor.resultNodes(state.formattedResult.isEmpty ? "0" : state.formattedResult),
+                        size: 22, ink: lcdInk, weight: .bold
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
                 }
             }
         }
@@ -759,5 +738,76 @@ struct LCDScreenView: View {
             }
         }
         .padding(7)
+    }
+}
+
+// MARK: - Natural display rendering
+
+/// Draws an expression row with stacked fractions, radicals, exponents and empty input slots.
+/// Pass `editor` to draw its cursor; `path` locates this row inside the editor's tree.
+struct MathRowView: View {
+    let row: [MathNode]
+    let size: CGFloat
+    let ink: Color
+    var weight: Font.Weight = .medium
+    var editor: MathEditor? = nil
+    var path: [MathEditor.Step] = []
+
+    private var cursorHere: Bool { editor?.path == path }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            if row.isEmpty && !path.isEmpty {
+                RoundedRectangle(cornerRadius: 1)
+                    .stroke(ink.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                    .frame(width: size * 0.55, height: size * 0.85)
+                    .overlay { if cursorHere { cursor } }
+            } else {
+                ForEach(Array(0...row.count), id: \.self) { i in
+                    if cursorHere && editor?.index == i { cursor }
+                    if i < row.count { node(row[i], at: i) }
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    private var cursor: some View {
+        Rectangle().fill(ink).frame(width: 1.6, height: size * 1.05)
+    }
+
+    private func slot(_ n: MathNode, at i: Int, _ s: Int, scale: CGFloat = 1) -> MathRowView {
+        MathRowView(row: n.slots[s], size: size * scale, ink: ink, weight: weight, editor: editor,
+                    path: path + [MathEditor.Step(node: i, slot: s)])
+    }
+
+    @ViewBuilder
+    private func node(_ n: MathNode, at i: Int) -> some View {
+        switch n.kind {
+        case .token:
+            Text(n.text)
+                .font(.system(size: size, weight: weight, design: .monospaced))
+                .foregroundStyle(ink)
+        case .frac:
+            VStack(spacing: 1) {
+                AnyView(slot(n, at: i, 0, scale: 0.85))
+                Rectangle().fill(ink).frame(height: 1.3)
+                AnyView(slot(n, at: i, 1, scale: 0.85))
+            }
+            .fixedSize()
+            .padding(.horizontal, 2)
+        case .sqrt:
+            HStack(spacing: 0) {
+                Text("√")
+                    .font(.system(size: size, weight: weight, design: .monospaced))
+                    .foregroundStyle(ink)
+                AnyView(slot(n, at: i, 0))
+                    .padding(.top, 2)
+                    .overlay(alignment: .top) { Rectangle().fill(ink).frame(height: 1.3) }
+            }
+        case .pow:
+            AnyView(slot(n, at: i, 0, scale: 0.68))
+                .padding(.bottom, size * 0.7)
+        }
     }
 }

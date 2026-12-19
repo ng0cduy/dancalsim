@@ -911,7 +911,8 @@ function bindEvents() {
     if (state.lastVal?.isReal) { state.formatted = primeFactorize(Math.round(state.lastVal.re)); render(); }
   });
   document.getElementById("btnDivR")?.addEventListener("click", () => {
-    const p = exprText().split("÷");
+    const r = state.ed.root;
+    const p = r.length === 1 && r[0].k === "frac" ? [serialize(r[0].num), serialize(r[0].den)] : exprText().split("÷");
     if (p.length === 2) {
       const a = Math.round(evaluateReal(p[0])), b = Math.round(evaluateReal(p[1]));
       if (b !== 0) { state.formatted = `Q=${Math.trunc(a / b)}, R=${a % b}`; render(); }
@@ -1169,8 +1170,8 @@ function bindEvents() {
     if (a === "tiZ") { openMode("GRAPH"); state.graphEditor = false; state.xMin = -10; state.xMax = 10; state.yMin = -6.5; state.yMax = 6.5; render(); return; }
     if (a === "left") { if (state.mode === "GRAPH" && state.traceOn) state.traceX -= (state.xMax - state.xMin) / 40; else { state.fresh = false; moveLeft(state.ed); } render(); return; }
     if (a === "right") { if (state.mode === "GRAPH" && state.traceOn) state.traceX += (state.xMax - state.xMin) / 40; else { state.fresh = false; moveRight(state.ed); } render(); return; }
-    if (a === "up") { state.fresh = false; if (!moveVertical(state.ed, "up") && state.history.length) state.ed = newEditor(cloneRow(state.history[state.history.length - 1].row)); render(); return; }
-    if (a === "down") { if (!moveVertical(state.ed, "down")) clearExpr(); render(); return; }
+    if (a === "up") { const moved = !state.fresh && moveVertical(state.ed, "up"); state.fresh = false; if (!moved && state.history.length) state.ed = newEditor(cloneRow(state.history[state.history.length - 1].row)); render(); return; }
+    if (a === "down") { const moved = !state.fresh && moveVertical(state.ed, "down"); state.fresh = false; if (!moved) clearExpr(); render(); return; }
     if (a === "drg") { if (state.isShift) insert("∠"); else { state.angleUnit = state.angleUnit === "D" ? "R" : state.angleUnit === "R" ? "G" : "D"; render(); } return; }
     if (a === "sd") { state.format = state.format === "Standard" ? "Decimal" : "Standard"; if (state.lastVal) state.formatted = state.lastVal.format(state.format); render(); return; }
     if (a === "mplus") { if (!state.lastVal && !isEmpty(state.ed)) evalCurrent(); if (state.lastVal) state.vars.M = state.isShift ? state.vars.M.sub(state.lastVal) : state.vars.M.add(state.lastVal); state.isShift = false; render(); return; }
@@ -1204,7 +1205,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
   if (e.key === "ArrowLeft") { state.fresh = false; moveLeft(state.ed); render(); return; }
   if (e.key === "ArrowRight") { state.fresh = false; moveRight(state.ed); render(); return; }
-  if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); moveVertical(state.ed, e.key === "ArrowUp" ? "up" : "down"); render(); return; }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); if (!state.fresh) moveVertical(state.ed, e.key === "ArrowUp" ? "up" : "down"); render(); return; }
   if (e.key === "^") { insert({ tpl: "pow" }); return; }
   if (/^[0-9.(),!%xi]$/.test(e.key)) { insert(e.key); return; }
   if (e.key === "+") insert("+");

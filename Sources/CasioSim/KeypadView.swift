@@ -218,23 +218,23 @@ struct KeypadView: View {
                         state.cycleFormat()
                         state.isShift = false
                     } else {
-                        state.insert("/")
+                        state.insertTemplate(.frac)
                     }
                 }
                 sciKey("√□", shift: "∛□") {
-                    state.insert(state.isShift ? "∛(" : "√(")
+                    if state.isShift { state.insert("∛(") } else { state.insertTemplate(.sqrt) }
                 }
                 sciKey("x²", shift: "x³") {
                     state.insert(state.isShift ? "³" : "²")
                 }
                 sciKey("x□", shift: "ⁿ√") {
-                    state.insert(state.isShift ? "nthRoot(" : "^")
+                    if state.isShift { state.insert("nthRoot(") } else { state.insertTemplate(.pow) }
                 }
                 sciKey("log", shift: "10ˣ") {
-                    state.insert(state.isShift ? "10^(" : "log(")
+                    if state.isShift { state.insertTemplate(.pow, before: "10") } else { state.insert("log(") }
                 }
                 sciKey("ln", shift: "eˣ") {
-                    state.insert(state.isShift ? "e^(" : "ln(")
+                    if state.isShift { state.insertTemplate(.pow, before: "e") } else { state.insert("ln(") }
                 }
             }
 
@@ -371,7 +371,7 @@ struct KeypadView: View {
             HStack(spacing: 6) {
                 numKey("0", shift: "Rnd") { state.insert("0") }
                 numKey(".", shift: "Ran#") { state.insert(state.isShift ? "Ran#" : ".") }
-                numKey("×10ˣ", shift: "π", fontSize: 12) { state.insert(state.isShift ? "π" : "×10^") }
+                numKey("×10ˣ", shift: "π", fontSize: 12) { if state.isShift { state.insert("π") } else { state.insertTemplate(.pow, before: "×10") } }
                 opKey("Ans", shift: "PreAns", fontSize: 13) { state.insert(state.isShift ? "PreAns" : "Ans") }
                 equalsKey("=") { state.pressOKOrEXE() }
             }

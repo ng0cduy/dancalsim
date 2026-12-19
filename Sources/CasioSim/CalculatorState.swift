@@ -208,7 +208,8 @@ public struct GraphFunctionItem: Identifiable, Equatable {
 
 public struct CalcHistoryEntry: Identifiable, Equatable {
     public let id = UUID()
-    public let expression: String
+    public let nodes: [MathNode]
+    public var expression: String { MathEditor.serialize(nodes) }
     public let value: ComplexNumber
     public let formatted: String
 }
@@ -435,8 +436,14 @@ public final class CalculatorState {
     public var graphSplitTable: Bool = false
 
     // Calculate / Complex State
-    public var expression: String = ""
-    public var cursorIndex: Int = 0
+    public var editor = MathEditor()
+    /// Linear form of the input. Setting it replaces the input with one token per character.
+    public var expression: String {
+        get { editor.text }
+        set { editor = MathEditor(text: newValue) }
+    }
+    /// True right after "=": the next key starts a new expression, as on a real calculator.
+    public var startsFresh = false
     public var lastResult: ComplexNumber? = nil
     public var formattedResult: String = ""
     public var errorMessage: String? = nil
@@ -597,10 +604,26 @@ public final class CalculatorState {
 
     // MARK: - Expression Editing
 
+    public enum InputTemplate { case frac, sqrt, pow }
+
     public func insert(_ text: String) {
+        typeKey(lead: text) { $0.insertToken(text) }
+    }
+
+    /// Fraction, root and power keys open a template with input slots; `before` is typed first (10^x, e^x, ×10^x).
+    public func insertTemplate(_ template: InputTemplate, before: String? = nil) {
+        guard mode != .baseN else { return }
+        let kind: MathNode.Kind = template == .frac ? .frac : template == .sqrt ? .sqrt : .pow
+        typeKey(lead: template == .pow && before == nil ? "^" : "") { ed in
+            if let before { ed.insertToken(before) }
+            ed.insertTemplate(kind)
+        }
+    }
+
+    private func typeKey(lead: String, _ edit: (inout MathEditor) -> Void) {
         if mode != .calculate && mode != .complex {
             if mode == .baseN {
-                appendBaseInput(text)
+                appendBaseInput(lead)
                 return
             }
             if mode == .home {
@@ -610,25 +633,18 @@ public final class CalculatorState {
             }
         }
 
-        // If starting a fresh calculation after EXE
-        if errorMessage != nil {
+        if errorMessage != nil || startsFresh {
             errorMessage = nil
-            expression = ""
-            cursorIndex = 0
-        } else if lastResult != nil && historyCursor == nil && expression.isEmpty {
-            // Fresh input
+            startsFresh = false
+            editor = MathEditor()
         }
 
-        let isOperatorStart = ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].contains(text)
-        if lastResult != nil && !formattedResult.isEmpty && expression.isEmpty && isOperatorStart {
-            expression = "Ans"
-            cursorIndex = expression.count
+        let isOperatorStart = ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].contains(lead)
+        if lastResult != nil && !formattedResult.isEmpty && editor.isEmpty && isOperatorStart {
+            editor.insertToken("Ans")
         }
 
-        let safeCursor = max(0, min(cursorIndex, expression.count))
-        let idx = expression.index(expression.startIndex, offsetBy: safeCursor)
-        expression.insert(contentsOf: text, at: idx)
-        cursorIndex = safeCursor + text.count
+        edit(&editor)
         isShift = false
         isAlpha = false
         isHyp = false
@@ -647,11 +663,8 @@ public final class CalculatorState {
             errorMessage = nil
             return
         }
-        guard cursorIndex > 0 && !expression.isEmpty else { return }
-        let safeCursor = max(1, min(cursorIndex, expression.count))
-        let delIdx = expression.index(expression.startIndex, offsetBy: safeCursor - 1)
-        expression.remove(at: delIdx)
-        cursorIndex = safeCursor - 1
+        startsFresh = false
+        editor.deleteBack()
     }
 
     public func allClear() {
@@ -668,8 +681,8 @@ public final class CalculatorState {
             baseError = nil
             return
         }
-        expression = ""
-        cursorIndex = 0
+        editor = MathEditor()
+        startsFresh = false
         formattedResult = ""
         historyCursor = nil
     }
@@ -687,7 +700,8 @@ public final class CalculatorState {
             }
             return
         }
-        if cursorIndex > 0 { cursorIndex -= 1 }
+        startsFresh = false
+        editor.moveLeft()
     }
 
     public func moveCursorRight() {
@@ -703,7 +717,8 @@ public final class CalculatorState {
             }
             return
         }
-        if cursorIndex < expression.count { cursorIndex += 1 }
+        startsFresh = false
+        editor.moveRight()
     }
 
     public func moveUp() {
@@ -720,6 +735,7 @@ public final class CalculatorState {
             }
             return
         }
+        if !startsFresh && editor.moveVertical(up: true) { return }
         guard !history.isEmpty else { return }
         if let cur = historyCursor {
             let next = max(0, cur - 1)
@@ -746,21 +762,21 @@ public final class CalculatorState {
             }
             return
         }
+        if !startsFresh && editor.moveVertical(up: false) { return }
         guard let cur = historyCursor else { return }
         if cur + 1 < history.count {
             historyCursor = cur + 1
             loadHistoryItem(history[cur + 1])
         } else {
             historyCursor = nil
-            expression = ""
-            cursorIndex = 0
+            editor = MathEditor()
             formattedResult = ""
         }
     }
 
-    private func loadHistoryItem(_ item: CalcHistoryEntry) {
-        expression = item.expression
-        cursorIndex = expression.count
+    public func loadHistoryItem(_ item: CalcHistoryEntry) {
+        editor = MathEditor(item.nodes)
+        startsFresh = false
         lastResult = item.value
         formattedResult = formatValue(item.value)
         errorMessage = nil
@@ -847,7 +863,6 @@ public final class CalculatorState {
             variables["Ans"] = val
             lastResult = val
             expression = solveEquation
-            cursorIndex = expression.count
             solveResultX = NumberFormatterHelper.format(res.x, mode: displayFormat)
             solveResidual = NumberFormatterHelper.formatDecimal(res.residual, maxDigits: 6)
             formattedResult = "X = \(solveResultX)"
@@ -887,7 +902,6 @@ public final class CalculatorState {
             variables["Ans"] = val
             lastResult = val
             expression = solveEquation
-            cursorIndex = expression.count
             solveResultX = formatValue(val)
             formattedResult = solveResultX
         } catch let err as CalcError {
@@ -993,7 +1007,8 @@ public final class CalculatorState {
             lastResult = val
             let str = formatValue(val)
             formattedResult = str
-            history.append(CalcHistoryEntry(expression: trimmed, value: val, formatted: str))
+            history.append(CalcHistoryEntry(nodes: editor.root, value: val, formatted: str))
+            startsFresh = true
             if history.count > 50 { history.removeFirst() }
         } catch let err as CalcError {
             errorMessage = err.shortTitle
@@ -1346,10 +1361,10 @@ public final class CalculatorState {
     }
 
     public func applyQuotientRemainder() {
-        let cleaned = expression
-            .replacingOccurrences(of: "÷", with: "/")
-            .replacingOccurrences(of: "÷R", with: "/")
-        let parts = cleaned.split(separator: "/", maxSplits: 1)
+        let root = editor.root
+        let parts: [String] = root.count == 1 && root[0].kind == .frac
+            ? root[0].slots.map { MathEditor.serialize($0) }
+            : expression.split(separator: "÷", maxSplits: 1).map(String.init)
         guard parts.count == 2,
               let a = try? engine.evaluateReal(String(parts[0])),
               let b = try? engine.evaluateReal(String(parts[1])) else {
