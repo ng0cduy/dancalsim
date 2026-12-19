@@ -256,9 +256,10 @@ struct LCDScreenView: View {
     private var calculateView: some View {
         VStack(alignment: .leading, spacing: 4) {
             // Compact recent history (last 2 entries)
-            if !state.history.isEmpty {
+            let shownHistory = state.history.dropFirst(max(state.historyShownFrom, state.history.count - 2))
+            if !shownHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(state.history.suffix(2)) { item in
+                    ForEach(shownHistory) { item in
                         HStack {
                             MathRowView(row: item.nodes, size: 10.5, ink: lcdMutedInk)
                             Spacer()

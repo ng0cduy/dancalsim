@@ -444,6 +444,8 @@ public final class CalculatorState {
     }
     /// True right after "=": the next key starts a new expression, as on a real calculator.
     public var startsFresh = false
+    /// AC hides history entries before this index from the LCD; ▲ can still recall them.
+    public var historyShownFrom = 0
     public var lastResult: ComplexNumber? = nil
     public var formattedResult: String = ""
     public var errorMessage: String? = nil
@@ -685,6 +687,7 @@ public final class CalculatorState {
         startsFresh = false
         formattedResult = ""
         historyCursor = nil
+        historyShownFrom = history.count
     }
 
     public func moveCursorLeft() {
@@ -1009,7 +1012,10 @@ public final class CalculatorState {
             formattedResult = str
             history.append(CalcHistoryEntry(nodes: editor.root, value: val, formatted: str))
             startsFresh = true
-            if history.count > 50 { history.removeFirst() }
+            if history.count > 50 {
+                history.removeFirst()
+                historyShownFrom = max(0, historyShownFrom - 1)
+            }
         } catch let err as CalcError {
             errorMessage = err.shortTitle
             formattedResult = ""

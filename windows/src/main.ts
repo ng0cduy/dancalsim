@@ -61,6 +61,8 @@ const state = {
   ed: newEditor() as Editor,
   // True right after "=": the next key starts a new expression, as on a real calculator.
   fresh: false,
+  // AC hides history entries before this index from the screen; ▲ can still recall them.
+  histFrom: 0,
   lastVal: null as Complex | null,
   formatted: "0",
   error: null as string | null,
@@ -174,7 +176,7 @@ function evalCurrent() {
     state.formatted = val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit);
     state.history.push({ row: cloneRow(state.ed.root), val, formatted: state.formatted });
     state.fresh = true;
-    if (state.history.length > 30) state.history.shift();
+    if (state.history.length > 30) { state.history.shift(); state.histFrom = Math.max(0, state.histFrom - 1); }
   } catch (e: any) {
     state.error = String(e?.message ?? "Math ERROR").split(":")[0];
     state.formatted = "";
@@ -380,7 +382,8 @@ function renderLCDContent(): string {
         <div style="margin-top:6px;font-size:15px;font-weight:800">${state.solveOut}</div>
         <div style="font-size:10.5px;color:var(--lcd-muted)">${state.solveRes}</div>`;
     }
-    const hist = state.history.slice(-2).map((h, i) => `<div class="hist-row" data-hist="${state.history.length - Math.min(2, state.history.length) + i}"><span>${renderRow(h.row)}</span><span>= ${renderResult(h.formatted)}</span></div>`).join("");
+    const histStart = Math.max(state.histFrom, state.history.length - 2);
+    const hist = state.history.slice(histStart).map((h, i) => `<div class="hist-row" data-hist="${histStart + i}"><span>${renderRow(h.row)}</span><span>= ${renderResult(h.formatted)}</span></div>`).join("");
     return `
       ${hist ? `<div class="calc-history">${hist}</div>` : ""}
       <div class="calc-expr">${renderRow(state.ed.root, state.ed)}</div>
@@ -1144,7 +1147,7 @@ function bindEvents() {
     }
     if (a === "hyp") { if (state.isShift) insert("i"); else { state.isHyp = !state.isHyp; render(); } return; }
     if (a === "mode") { openMode(state.mode === "HOME" ? "COMP" : "HOME"); return; }
-    if (a === "on" || a === "ac") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
+    if (a === "on" || a === "ac") { clearExpr(); state.histFrom = state.history.length; state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
     if (a === "varx") {
       if (state.isShift) insert("⁻¹");
       else if (state.isAlpha) insert("!");
@@ -1202,7 +1205,7 @@ window.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey) return;
   if (e.key === "Enter" || e.key === "=") { e.preventDefault(); if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
   if (e.key === "Backspace") { e.preventDefault(); state.fresh = false; deleteBack(state.ed); render(); return; }
-  if (e.key === "Escape") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
+  if (e.key === "Escape") { clearExpr(); state.histFrom = state.history.length; state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
   if (e.key === "ArrowLeft") { state.fresh = false; moveLeft(state.ed); render(); return; }
   if (e.key === "ArrowRight") { state.fresh = false; moveRight(state.ed); render(); return; }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); if (!state.fresh) moveVertical(state.ed, e.key === "ArrowUp" ? "up" : "down"); render(); return; }
