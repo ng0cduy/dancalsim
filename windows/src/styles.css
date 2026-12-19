@@ -330,6 +330,36 @@ html, body, #app {
   animation: blink 1s step-end infinite;
 }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* Natural display: stacked fractions, radicals, exponents, empty input slots */
+.calc-expr { display: flex; align-items: center; min-height: 40px; }
+.calc-ans, .hist-row > span:last-child { display: inline-flex; align-items: center; justify-content: flex-end; }
+.nf {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 2px;
+  line-height: 1.05;
+}
+.nf-num, .nf-den { display: inline-flex; align-items: center; padding: 0 2px; }
+.nf-num { border-bottom: 1.5px solid currentColor; padding-bottom: 1px; }
+.nf-den { padding-top: 1px; }
+.calc-expr .nf, .calc-ans .nf { font-size: 0.82em; }
+.nsqrt { display: inline-flex; align-items: stretch; vertical-align: middle; }
+.nsqrt-sign { padding-right: 1px; }
+.nsqrt-arg { display: inline-flex; align-items: center; border-top: 1.5px solid currentColor; padding: 1px 2px 0; }
+.npow { display: inline-flex; align-items: center; font-size: 0.7em; align-self: flex-start; margin-top: -0.2em; }
+.nslot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0.6em;
+  height: 0.95em;
+  border: 1px dashed currentColor;
+  opacity: 0.6;
+}
+.nslot .cursor-bar { height: 0.9em; }
+.nf .cursor-bar, .npow .cursor-bar, .nsqrt .cursor-bar { height: 1em; }
 .calc-out-row {
   margin-top: auto;
   display: flex;
