@@ -151,51 +151,24 @@ html, body, #app {
   gap: 8px;
 }
 
-/* Wide / Maximized Studio Split Layout */
-@media (min-width: 760px) {
-  .shell {
-    flex-direction: row;
-    align-items: stretch;
-    padding: 16px;
-    gap: 16px;
-  }
+/* One calculator body at every size: header, LCD above the keypad, like a handheld */
+.left-col, .right-col { display: contents; }
+.header { order: 1; }
+.right-col .lcd { order: 2; }
+.keypad { order: 3; }
+
+/* Wide windows: center the body as a physical calculator instead of stretching it */
+@media (min-width: 520px) {
+  .shell { justify-content: center; padding: 16px; }
   .portrait-wrap {
-    max-width: none;
-    flex-direction: row;
-    gap: 16px;
-  }
-  .left-col {
-    width: 390px;
-    flex-shrink: 0;
+    height: auto;
+    max-height: 100%;
     background: var(--card-bg);
     border: 1px solid var(--card-border);
-    border-radius: 16px;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 10px;
+    border-radius: 26px;
+    padding: 18px 16px 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   }
-  .right-col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .lcd {
-    flex: 1 !important;
-    min-height: 0 !important;
-    max-height: none !important;
-  }
-}
-
-@media (max-width: 759px) {
-  .left-col, .right-col {
-    display: contents;
-  }
-  .header { order: 1; }
-  .lcd { order: 2; }
-  .keypad { order: 3; }
 }
 
 /* Header */
@@ -330,6 +303,36 @@ html, body, #app {
   animation: blink 1s step-end infinite;
 }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* Natural display: stacked fractions, radicals, exponents, empty input slots */
+.calc-expr { display: flex; align-items: center; min-height: 40px; }
+.calc-ans, .hist-row > span:last-child { display: inline-flex; align-items: center; justify-content: flex-end; }
+.nf {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 2px;
+  line-height: 1.05;
+}
+.nf-num, .nf-den { display: inline-flex; align-items: center; padding: 0 2px; }
+.nf-num { border-bottom: 1.5px solid currentColor; padding-bottom: 1px; }
+.nf-den { padding-top: 1px; }
+.calc-expr .nf, .calc-ans .nf { font-size: 0.82em; }
+.nsqrt { display: inline-flex; align-items: stretch; vertical-align: middle; }
+.nsqrt-sign { padding-right: 1px; }
+.nsqrt-arg { display: inline-flex; align-items: center; border-top: 1.5px solid currentColor; padding: 1px 2px 0; }
+.npow { display: inline-flex; align-items: center; font-size: 0.7em; align-self: flex-start; margin-top: -0.2em; }
+.nslot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0.6em;
+  height: 0.95em;
+  border: 1px dashed currentColor;
+  opacity: 0.6;
+}
+.nslot .cursor-bar { height: 0.9em; }
+.nf .cursor-bar, .npow .cursor-bar, .nsqrt .cursor-bar { height: 1em; }
 .calc-out-row {
   margin-top: auto;
   display: flex;

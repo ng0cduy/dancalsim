@@ -177,6 +177,42 @@ do {
     let polSegs = GraphEngine.samplePolar(rExpr: "3cos(3t)", thetaMin: 0, thetaMax: 2 * .pi)
     check("Polar rose sampled", (polSegs.first?.count ?? 0) > 100)
 
+    // Natural display editor: keys are digits/ops, "/" fraction, "r" root, "^" power,
+    // ">" right, "<" DEL, "a" up, "v" down.
+    func typed(_ keys: String) -> MathEditor {
+        var ed = MathEditor()
+        for k in keys {
+            switch k {
+            case "/": ed.insertTemplate(.frac)
+            case "r": ed.insertTemplate(.sqrt)
+            case "^": ed.insertTemplate(.pow)
+            case ">": ed.moveRight()
+            case "<": ed.deleteBack()
+            case "a": ed.moveVertical(up: true)
+            case "v": ed.moveVertical(up: false)
+            default: ed.insertToken(String(k))
+            }
+        }
+        return ed
+    }
+    func typedValue(_ keys: String) throws -> Double { try engine.evaluateReal(typed(keys).text) }
+    checkApprox("Natural 1/2 = 0.5", try typedValue("1/2"), 0.5)
+    checkApprox("Natural empty frac then 3 → 4 = 0.75", try typedValue("/3>4"), 0.75)
+    checkApprox("Natural 1+1/2 = 1.5", try typedValue("1+1/2"), 1.5)
+    checkApprox("Natural 1/2 then → +1 = 1.5", try typedValue("1/2>+1"), 1.5)
+    checkApprox("Natural nested 1/(1/2) = 2", try typedValue("1/1/2"), 2)
+    checkApprox("Natural √9 → +1 = 4", try typedValue("r9>+1"), 4)
+    checkApprox("Natural 2^3 → +1 = 9", try typedValue("2^3>+1"), 9)
+    checkApprox("Natural up to numerator: 1/2 ↑ 0 → 10/2 = 5", try typedValue("1/2a0"), 5)
+    checkApprox("Natural DEL unwraps fraction: 1/2 DEL DEL = 1", try typedValue("1/2<<"), 1)
+    check("Natural DEL at empty denominator keeps 12", typed("12/<").text == "12")
+    check("Natural empty slot is a syntax error", (try? typedValue("1/")) == nil)
+    let rn = MathEditor.resultNodes("-√2/2")
+    check("Result -√2/2 → sign then stacked √2 over 2",
+          rn == [.token("-"), .frac([.token("√2")], [.token("2")])])
+    check("Result 1 1/2 keeps whole part", MathEditor.resultNodes("1 1/2") == [.token("1 "), .frac([.token("1")], [.token("2")])])
+    check("Result Q=3, R=1 stays plain", MathEditor.resultNodes("Q=3, R=1") == [.token("Q=3, R=1")])
+
     print("\nSummary: \(passed) passed, \(failed) failed.")
     if failed > 0 { exit(1) }
 } catch {

@@ -10,6 +10,10 @@ import {
 import {
   evalAtX, findIntersections, findZeros, sampleFunction, sampleParametric, samplePolar, tangentAt
 } from "./core/graphEngine.ts";
+import {
+  Editor, Row, cloneRow, deleteBack, insertTemplate, insertToken, isEmpty, moveLeft, moveRight,
+  moveVertical, newEditor, renderResult, renderRow, serialize
+} from "./core/mathInput.ts";
 
 // Safe Tauri invoke (works inside Tauri Windows app & degrades gracefully in browser preview)
 async function setNativeAlwaysOnTop(enabled: boolean) {
@@ -54,12 +58,13 @@ const state = {
   format: "Standard" as DisplayFormat,
   complexPolar: false,
 
-  expr: "",
-  cursor: 0,
+  ed: newEditor() as Editor,
+  // True right after "=": the next key starts a new expression, as on a real calculator.
+  fresh: false,
   lastVal: null as Complex | null,
   formatted: "0",
   error: null as string | null,
-  history: [] as { expr: string; val: Complex; formatted: string }[],
+  history: [] as { row: Row; val: Complex; formatted: string }[],
   vars: { Ans: Complex.zero, PreAns: Complex.zero, M: Complex.zero, A: Complex.zero, B: Complex.zero, C: Complex.zero, D: Complex.zero, E: Complex.zero, F: Complex.zero, x: Complex.zero, y: Complex.zero, z: Complex.zero } as Record<string, Complex>,
 
   // SHIFT+SOLVE & CALC
@@ -121,25 +126,33 @@ const state = {
   convIn: "100", convOut: ""
 };
 
-function insert(txt: string) {
+const exprText = () => serialize(state.ed.root);
+const clearExpr = () => { state.ed = newEditor(); };
+
+// Each call types one key: a token string, or a natural-display template.
+function insert(txt: string | { tpl: "frac" | "sqrt" | "pow"; before?: string }) {
   if (state.mode !== "COMP" && state.mode !== "CMPLX") {
     if (state.mode === "HOME") state.mode = "COMP";
     else return;
   }
   state.solvePrompt = null;
   state.error = null;
-  if (!state.expr && state.lastVal && ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].includes(txt)) {
-    state.expr = "Ans";
-    state.cursor = 3;
+  if (state.fresh) { state.fresh = false; clearExpr(); }
+  const lead = typeof txt === "string" ? txt : txt.tpl === "pow" && !txt.before ? "^" : "";
+  if (isEmpty(state.ed) && state.lastVal && ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].includes(lead)) {
+    insertToken(state.ed, "Ans");
   }
-  state.expr = state.expr.slice(0, state.cursor) + txt + state.expr.slice(state.cursor);
-  state.cursor += txt.length;
+  if (typeof txt === "string") insertToken(state.ed, txt);
+  else {
+    if (txt.before) insertToken(state.ed, txt.before);
+    insertTemplate(state.ed, txt.tpl);
+  }
   state.isShift = false; state.isAlpha = false; state.isSto = false; state.isHyp = false;
   render();
 }
 
 function storeToVar(name: string) {
-  if (!state.lastVal && state.expr.trim()) evalCurrent();
+  if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
   const val = state.lastVal ?? state.vars.Ans ?? Complex.zero;
   state.vars[name] = val;
   state.formatted = `${val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit)} → ${name}`;
@@ -150,7 +163,7 @@ function storeToVar(name: string) {
 }
 
 function evalCurrent() {
-  const s = state.expr.trim();
+  const s = exprText().trim();
   if (!s) return;
   state.error = null;
   try {
@@ -159,7 +172,8 @@ function evalCurrent() {
     state.vars.Ans = val;
     state.lastVal = val;
     state.formatted = val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit);
-    state.history.push({ expr: s, val, formatted: state.formatted });
+    state.history.push({ row: cloneRow(state.ed.root), val, formatted: state.formatted });
+    state.fresh = true;
     if (state.history.length > 30) state.history.shift();
   } catch (e: any) {
     state.error = String(e?.message ?? "Math ERROR").split(":")[0];
@@ -366,18 +380,17 @@ function renderLCDContent(): string {
         <div style="margin-top:6px;font-size:15px;font-weight:800">${state.solveOut}</div>
         <div style="font-size:10.5px;color:var(--lcd-muted)">${state.solveRes}</div>`;
     }
-    const left = state.expr.slice(0, state.cursor), right = state.expr.slice(state.cursor);
-    const hist = state.history.slice(-2).map((h, i) => `<div class="hist-row" data-hist="${state.history.length - Math.min(2, state.history.length) + i}"><span>${h.expr}</span><span>= ${h.formatted}</span></div>`).join("");
+    const hist = state.history.slice(-2).map((h, i) => `<div class="hist-row" data-hist="${state.history.length - Math.min(2, state.history.length) + i}"><span>${renderRow(h.row)}</span><span>= ${renderResult(h.formatted)}</span></div>`).join("");
     return `
       ${hist ? `<div class="calc-history">${hist}</div>` : ""}
-      <div class="calc-expr">${left}<span class="cursor-bar"></span>${right}</div>
+      <div class="calc-expr">${renderRow(state.ed.root, state.ed)}</div>
       <div class="calc-out-row">
         <div class="mini-chips">
           <button class="mini-chip" id="btnFact">FACT</button>
           <button class="mini-chip" id="btnDivR">÷R</button>
           <button class="mini-chip" id="btnRec">0.(x)</button>
         </div>
-        <div class="calc-ans">${state.error ?? (state.formatted || "0")}</div>
+        <div class="calc-ans">${state.error ?? renderResult(state.formatted || "0")}</div>
       </div>`;
   }
   if (state.mode === "GRAPH") {
@@ -872,7 +885,7 @@ function bindEvents() {
   document.getElementById("cKey")?.addEventListener("input", e => { state.customKey = (e.target as HTMLInputElement).value; localStorage.setItem("CasioSim.cKey", state.customKey); applyTheme(); });
   document.getElementById("cAcc")?.addEventListener("input", e => { state.customAccent = (e.target as HTMLInputElement).value; localStorage.setItem("CasioSim.cAcc", state.customAccent); applyTheme(); });
   document.getElementById("btnPin")?.addEventListener("click", () => { state.alwaysOnTop = !state.alwaysOnTop; setNativeAlwaysOnTop(state.alwaysOnTop); render(); });
-  document.getElementById("btnCopy")?.addEventListener("click", () => navigator.clipboard?.writeText(state.formatted || state.expr));
+  document.getElementById("btnCopy")?.addEventListener("click", () => navigator.clipboard?.writeText(state.formatted || exprText()));
   document.getElementById("bAngle")?.addEventListener("click", () => {
     state.angleUnit = state.angleUnit === "D" ? "R" : state.angleUnit === "R" ? "G" : "D"; render();
   });
@@ -889,23 +902,24 @@ function bindEvents() {
   document.querySelectorAll<HTMLElement>("[data-sto]").forEach(el => el.onclick = () => { state.vars[el.dataset.sto!] = state.lastVal ?? Complex.zero; render(); });
   document.querySelectorAll<HTMLElement>("[data-hist]").forEach(el => el.onclick = () => {
     const h = state.history[Number(el.dataset.hist)];
-    state.expr = h.expr; state.cursor = h.expr.length; state.lastVal = h.val; state.formatted = h.formatted; render();
+    state.ed = newEditor(cloneRow(h.row)); state.fresh = false; state.lastVal = h.val; state.formatted = h.formatted; render();
   });
 
   // Number Theory chips
   document.getElementById("btnFact")?.addEventListener("click", () => {
-    if (!state.lastVal && state.expr) evalCurrent();
+    if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
     if (state.lastVal?.isReal) { state.formatted = primeFactorize(Math.round(state.lastVal.re)); render(); }
   });
   document.getElementById("btnDivR")?.addEventListener("click", () => {
-    const p = state.expr.replace(/÷/g, "/").split("/");
+    const r = state.ed.root;
+    const p = r.length === 1 && r[0].k === "frac" ? [serialize(r[0].num), serialize(r[0].den)] : exprText().split("÷");
     if (p.length === 2) {
       const a = Math.round(evaluateReal(p[0])), b = Math.round(evaluateReal(p[1]));
       if (b !== 0) { state.formatted = `Q=${Math.trunc(a / b)}, R=${a % b}`; render(); }
     }
   });
   document.getElementById("btnRec")?.addEventListener("click", () => {
-    if (!state.lastVal && state.expr) evalCurrent();
+    if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
     if (state.lastVal?.isReal) { const r = recurringDecimal(state.lastVal.re); if (r) { state.formatted = r; render(); } }
   });
 
@@ -1130,7 +1144,7 @@ function bindEvents() {
     }
     if (a === "hyp") { if (state.isShift) insert("i"); else { state.isHyp = !state.isHyp; render(); } return; }
     if (a === "mode") { openMode(state.mode === "HOME" ? "COMP" : "HOME"); return; }
-    if (a === "on" || a === "ac") { state.expr = ""; state.cursor = 0; state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
+    if (a === "on" || a === "ac") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
     if (a === "varx") {
       if (state.isShift) insert("⁻¹");
       else if (state.isAlpha) insert("!");
@@ -1142,33 +1156,34 @@ function bindEvents() {
       else insert("e");
       return;
     }
-    if (a === "del") { if (state.cursor > 0) { state.expr = state.expr.slice(0, state.cursor - 1) + state.expr.slice(state.cursor); state.cursor--; render(); } return; }
+    if (a === "del") { state.fresh = false; deleteBack(state.ed); render(); return; }
     if (a === "eq") { if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
     if (a === "calc") {
-      if (state.isShift) { state.solvePrompt = "SOLVE"; state.solveEq = state.expr || "2^x + x = 10"; state.mode = "COMP"; state.isShift = false; render(); }
+      if (state.isShift) { state.solvePrompt = "SOLVE"; state.solveEq = exprText() || "2^x + x = 10"; state.mode = "COMP"; state.isShift = false; render(); }
       else if (state.isAlpha) insert("=");
-      else { state.solvePrompt = "CALC"; state.solveEq = state.expr || "x^2 + 3x - 1"; state.mode = "COMP"; render(); }
+      else { state.solvePrompt = "CALC"; state.solveEq = exprText() || "x^2 + 3x - 1"; state.mode = "COMP"; render(); }
       return;
     }
     if (a === "tiY") { openMode("GRAPH"); state.graphEditor = !state.graphEditor; render(); return; }
     if (a === "tiG") { openMode(state.mode === "GRAPH" && !state.graphEditor ? "COMP" : "GRAPH"); state.graphEditor = false; render(); return; }
     if (a === "tiT") { openMode("GRAPH"); state.graphEditor = false; state.traceOn = !state.traceOn; render(); return; }
     if (a === "tiZ") { openMode("GRAPH"); state.graphEditor = false; state.xMin = -10; state.xMax = 10; state.yMin = -6.5; state.yMax = 6.5; render(); return; }
-    if (a === "left") { if (state.mode === "GRAPH" && state.traceOn) state.traceX -= (state.xMax - state.xMin) / 40; else if (state.cursor > 0) state.cursor--; render(); return; }
-    if (a === "right") { if (state.mode === "GRAPH" && state.traceOn) state.traceX += (state.xMax - state.xMin) / 40; else if (state.cursor < state.expr.length) state.cursor++; render(); return; }
-    if (a === "up") { if (state.history.length) { const h = state.history[state.history.length - 1]; state.expr = h.expr; state.cursor = h.expr.length; render(); } return; }
-    if (a === "down") { state.expr = ""; state.cursor = 0; render(); return; }
+    if (a === "left") { if (state.mode === "GRAPH" && state.traceOn) state.traceX -= (state.xMax - state.xMin) / 40; else { state.fresh = false; moveLeft(state.ed); } render(); return; }
+    if (a === "right") { if (state.mode === "GRAPH" && state.traceOn) state.traceX += (state.xMax - state.xMin) / 40; else { state.fresh = false; moveRight(state.ed); } render(); return; }
+    if (a === "up") { const moved = !state.fresh && moveVertical(state.ed, "up"); state.fresh = false; if (!moved && state.history.length) state.ed = newEditor(cloneRow(state.history[state.history.length - 1].row)); render(); return; }
+    if (a === "down") { const moved = !state.fresh && moveVertical(state.ed, "down"); state.fresh = false; if (!moved) clearExpr(); render(); return; }
     if (a === "drg") { if (state.isShift) insert("∠"); else { state.angleUnit = state.angleUnit === "D" ? "R" : state.angleUnit === "R" ? "G" : "D"; render(); } return; }
     if (a === "sd") { state.format = state.format === "Standard" ? "Decimal" : "Standard"; if (state.lastVal) state.formatted = state.lastVal.format(state.format); render(); return; }
-    if (a === "mplus") { if (!state.lastVal && state.expr) evalCurrent(); if (state.lastVal) state.vars.M = state.isShift ? state.vars.M.sub(state.lastVal) : state.vars.M.add(state.lastVal); state.isShift = false; render(); return; }
+    if (a === "mplus") { if (!state.lastVal && !isEmpty(state.ed)) evalCurrent(); if (state.lastVal) state.vars.M = state.isShift ? state.vars.M.sub(state.lastVal) : state.vars.M.add(state.lastVal); state.isShift = false; render(); return; }
 
-    const insMap: Record<string, [string, string]> = {
+    type Key = Parameters<typeof insert>[0];
+    const insMap: Record<string, [Key, Key]> = {
       intg: ["∫(", "d/dx("], inv: ["⁻¹", "!"], logb: ["log(", "Σ("],
-      frac: ["/", "/"], sqrt: ["√(", "∛("], sq: ["²", "³"], pow: ["^", "nthRoot("],
-      log: ["log(", "10^("], ln: ["ln(", "e^("], neg: ["-", "abs("],
+      frac: [{ tpl: "frac" }, { tpl: "frac" }], sqrt: [{ tpl: "sqrt" }, "∛("], sq: ["²", "³"], pow: [{ tpl: "pow" }, "nthRoot("],
+      log: ["log(", { tpl: "pow", before: "10" }], ln: ["ln(", { tpl: "pow", before: "e" }], neg: ["-", "abs("],
       varx: ["x", "π"], eng: ["e", "e"], lp: ["(", "%"], rp: [")", ","],
       mul: ["×", "P"], div: ["÷", "C"], add: ["+", "+"], sub: ["−", "−"],
-      dot: [".", "Ran#"], exp10: ["×10^", "π"], ans: ["Ans", "PreAns"]
+      dot: [".", "Ran#"], exp10: [{ tpl: "pow", before: "×10" }, "π"], ans: ["Ans", "PreAns"]
     };
     if (["sin", "cos", "tan"].includes(a)) {
       const fn = state.isHyp ? `${state.isShift ? "a" : ""}${a}h(` : `${a}${state.isShift ? "⁻¹" : ""}(`;
@@ -1186,20 +1201,22 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey || e.metaKey) return;
   if (e.key === "Enter" || e.key === "=") { e.preventDefault(); if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
-  if (e.key === "Backspace") { e.preventDefault(); if (state.cursor > 0) { state.expr = state.expr.slice(0, state.cursor - 1) + state.expr.slice(state.cursor); state.cursor--; render(); } return; }
-  if (e.key === "Escape") { state.expr = ""; state.cursor = 0; state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
-  if (e.key === "ArrowLeft") { if (state.cursor > 0) state.cursor--; render(); return; }
-  if (e.key === "ArrowRight") { if (state.cursor < state.expr.length) state.cursor++; render(); return; }
-  if (/^[0-9.(),^!%xi]$/.test(e.key)) { insert(e.key); return; }
+  if (e.key === "Backspace") { e.preventDefault(); state.fresh = false; deleteBack(state.ed); render(); return; }
+  if (e.key === "Escape") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
+  if (e.key === "ArrowLeft") { state.fresh = false; moveLeft(state.ed); render(); return; }
+  if (e.key === "ArrowRight") { state.fresh = false; moveRight(state.ed); render(); return; }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); if (!state.fresh) moveVertical(state.ed, e.key === "ArrowUp" ? "up" : "down"); render(); return; }
+  if (e.key === "^") { insert({ tpl: "pow" }); return; }
+  if (/^[0-9.(),!%xi]$/.test(e.key)) { insert(e.key); return; }
   if (e.key === "+") insert("+");
   else if (e.key === "-") insert("−");
   else if (e.key === "*") insert("×");
-  else if (e.key === "/") { e.preventDefault(); insert("÷"); }
+  else if (e.key === "/") { e.preventDefault(); insert({ tpl: "frac" }); }
   else if (e.key === "p") insert("π");
   else if (e.key === "s") insert("sin(");
   else if (e.key === "c") insert("cos(");
   else if (e.key === "t") insert("tan(");
-  else if (e.key === "r") insert("√(");
+  else if (e.key === "r") insert({ tpl: "sqrt" });
   else if (e.key === "l") insert("ln(");
 });
 

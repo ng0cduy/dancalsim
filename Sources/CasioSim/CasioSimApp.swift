@@ -24,7 +24,7 @@ struct CasioSimApp: App {
 
                 Button("Paste Expression") {
                     if let str = NSPasteboard.general.string(forType: .string) {
-                        state.insert(str)
+                        for ch in str { state.insert(String(ch)) }
                     }
                 }
                 .keyboardShortcut("v", modifiers: .command)
@@ -251,8 +251,11 @@ struct CalculatorShellView: View {
             }
 
             switch chars {
-            case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "(", ")", ",", "^", "!", "%", "x", "i":
+            case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "(", ")", ",", "!", "%", "x", "i":
                 state.insert(chars)
+                return nil
+            case "^":
+                state.insertTemplate(.pow)
                 return nil
             case "+":
                 state.insert("+")
@@ -264,7 +267,7 @@ struct CalculatorShellView: View {
                 state.insert("×")
                 return nil
             case "/":
-                state.insert("÷")
+                state.insertTemplate(.frac)
                 return nil
             case "=":
                 state.pressOKOrEXE()
@@ -282,7 +285,7 @@ struct CalculatorShellView: View {
                 state.insert("tan(")
                 return nil
             case "r":
-                state.insert("√(")
+                state.insertTemplate(.sqrt)
                 return nil
             case "l":
                 state.insert("ln(")
