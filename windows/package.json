@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "npx tsx tests/verify.ts && npx tsx tests/mathInput.test.ts",
+    "test": "npx tsx tests/verify.ts && npx tsx tests/mathInput.test.ts && npx tsx tests/regress.test.ts && npx tsx tests/lookup.test.ts && npx tsx tests/keys.test.ts",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.0",
+    "jsdom": "^26.1.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"

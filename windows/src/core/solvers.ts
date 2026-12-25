@@ -17,16 +17,34 @@ export function numericalSolve(
     ? `(${trimmed.slice(0, eqIdx)}) - (${trimmed.slice(eqIdx + 1)})`
     : trimmed;
 
-  const evalAt = (x: number): number | null => {
+  const rawAt = (x: number): number | null => {
     try {
       const v = evaluateReal(exprStr, { angleUnit, complexMode: false, variables: { ...variables, x: new Complex(x) } });
       return Number.isFinite(v) ? v : null;
     } catch { return null; }
   };
+  // Equations built from tiny constants are scaled up so the tolerances below stay meaningful.
+  const unit = Math.min(1, Math.max(...[-1, 0, 0.5, 1].map(d => Math.abs(rawAt(initialGuess + d) ?? 0)))) || 1;
+  const evalAt = (x: number): number | null => { const v = rawAt(x); return v === null ? null : v / unit; };
   const derivAt = (x: number): number | null => {
     const h = Math.max(1e-6, Math.abs(x) * 1e-6);
     const fp = evalAt(x + h), fm = evalAt(x - h);
     return fp !== null && fm !== null ? (fp - fm) / (2 * h) : null;
+  };
+
+  // Snaps to a nearby exact value (2, 5/3, ...) and rejects poles and holes such as x = 3 in (x²-9)/(x-3) = 6.
+  const accept = (x: number) => {
+    const loose = approxRational(x, 1000, 1e-5), tight = approxRational(x, 1000, 1e-8);
+    if (loose && evalAt(loose.num / loose.den) === 0) x = loose.num / loose.den;
+    else if (tight) {
+      const s = tight.num / tight.den, fs = evalAt(s);
+      if (fs === null) {
+        const d = 1e-6 * Math.max(1, Math.abs(s));
+        if ([s - d, s + d].some(p => Math.abs(evalAt(p) ?? 1) < 1e-3)) return null;
+      } else if (Math.abs(fs) <= Math.abs(evalAt(x) ?? Infinity)) x = s;
+    }
+    const fx = evalAt(x);
+    return fx !== null && Math.abs(fx) < 1e-7 ? { x, residual: cleanZero(fx * unit) } : null;
   };
 
   const newton = (start: number) => {
@@ -34,7 +52,7 @@ export function numericalSolve(
     for (let i = 0; i < 80; i++) {
       const fx = evalAt(x);
       if (fx === null) return null;
-      if (Math.abs(fx) < 1e-11) return { x: cleanZero(x), residual: cleanZero(fx) };
+      if (Math.abs(fx) < 1e-11) return accept(x);
       const dfx = derivAt(x);
       if (dfx === null || Math.abs(dfx) < 1e-14) return null;
       let step = fx / dfx;
@@ -47,14 +65,10 @@ export function numericalSolve(
         scale *= 0.5;
         nextX = x - step * scale;
       }
-      if (Math.abs(nextX - x) < 1e-12) {
-        const ff = evalAt(nextX);
-        return ff !== null && Math.abs(ff) < 1e-7 ? { x: cleanZero(nextX), residual: cleanZero(ff) } : null;
-      }
+      if (Math.abs(nextX - x) < 1e-12) return accept(nextX);
       x = nextX;
     }
-    const ff = evalAt(x);
-    return ff !== null && Math.abs(ff) < 1e-7 ? { x: cleanZero(x), residual: cleanZero(ff) } : null;
+    return accept(x);
   };
 
   for (const seed of [initialGuess, initialGuess + 0.13, initialGuess - 0.17, initialGuess + 1.1, initialGuess - 1.3, 0.5, -0.5]) {
@@ -72,7 +86,11 @@ export function numericalSolve(
         for (let k = 0; k < 60; k++) {
           const m = 0.5 * (a + b), fm = evalAt(m);
           if (fm === null) break;
-          if (Math.abs(fm) < 1e-11 || Math.abs(b - a) < 1e-11) return { x: cleanZero(m), residual: cleanZero(fm) };
+          if (Math.abs(fm) < 1e-11 || Math.abs(b - a) < 1e-11) {
+            const sol = accept(m);
+            if (sol) return sol;
+            break;
+          }
           if (fa * fm <= 0) b = m; else { a = m; fa = fm; }
         }
       }
@@ -110,6 +128,37 @@ export function solveLinearSystem(a: number[][], b: number[]): { kind: "unique";
   return { kind: "unique", values: aug.map(row => cleanZero(row[n])) };
 }
 
+// Iteration only finds an m-fold root to about 16/m digits. It is a simple root of the (m-1)th
+// derivative, so refine it there, and merge only if the polynomial really vanishes m times.
+function mergeRepeatedRoots(monic: number[], roots: Complex[]) {
+  const evalP = (p: number[], z: Complex) => p.reduce((acc, k) => acc.mul(z).add(new Complex(k)), Complex.zero);
+  const ders = [monic];
+  while (ders[ders.length - 1].length > 1) {
+    const p = ders[ders.length - 1];
+    ders.push(p.slice(0, -1).map((k, i) => k * (p.length - 1 - i)));
+  }
+  const left = new Set(roots.keys());
+  for (const i of roots.keys()) {
+    if (!left.has(i)) continue;
+    const dist = (j: number) => roots[j].sub(roots[i]).mag;
+    const near = [...left].filter(j => dist(j) < 1e-2 * Math.max(1, roots[i].mag)).sort((a, b) => dist(a) - dist(b));
+    for (let m = near.length; m >= 2; m--) {
+      const group = near.slice(0, m);
+      let z = group.reduce((s, j) => s.add(roots[j]), Complex.zero).div(new Complex(m));
+      for (let it = 0; it < 30; it++) {
+        const slope = evalP(ders[m], z);
+        if (slope.mag === 0) break;
+        z = z.sub(evalP(ders[m - 1], z).div(slope));
+      }
+      const vanishes = ders.slice(0, m).every(p =>
+        evalP(p, z).mag <= 1e-12 * p.reduce((acc, k) => acc * z.mag + Math.abs(k), 0));
+      if (!vanishes) continue;
+      group.forEach(j => { roots[j] = z; left.delete(j); });
+      break;
+    }
+  }
+}
+
 export function solvePolynomial(raw: number[]): { roots: Complex[]; vertex?: { x: number; y: number; isMin: boolean } } {
   const c = [...raw];
   while (c.length > 1 && Math.abs(c[0]) < 1e-14) c.shift();
@@ -118,7 +167,8 @@ export function solvePolynomial(raw: number[]): { roots: Complex[]; vertex?: { x
   if (deg === 1) return { roots: [new Complex(-c[1] / c[0])] };
   if (deg === 2) {
     const [a, b, k] = c;
-    const d = b * b - 4 * a * k;
+    let d = b * b - 4 * a * k;
+    if (Math.abs(d) < 4e-15 * b * b) d = 0;
     const roots = d >= 0
       ? [new Complex((-b + Math.sqrt(d)) / (2 * a)), new Complex((-b - Math.sqrt(d)) / (2 * a))]
       : [new Complex(-b / (2 * a), Math.sqrt(-d) / (2 * a)), new Complex(-b / (2 * a), -Math.sqrt(-d) / (2 * a))];
@@ -143,7 +193,8 @@ export function solvePolynomial(raw: number[]): { roots: Complex[]; vertex?: { x
     }
     if (md < 1e-13) break;
   }
-  const cleaned = roots.map(r => Math.abs(r.im) < 1e-9 ? new Complex(r.re, 0) : r)
+  mergeRepeatedRoots(monic, roots);
+  const cleaned = roots.map(r => new Complex(cleanZero(r.re), Math.abs(r.im) < 1e-9 ? 0 : r.im))
     .sort((a, b) => (a.isReal !== b.isReal ? (a.isReal ? -1 : 1) : Math.abs(a.re - b.re) > 1e-7 ? b.re - a.re : b.im - a.im));
   return { roots: cleaned };
 }
@@ -289,7 +340,10 @@ export function evaluateLimit(expr: string, target: number, dir: "both" | "right
     if (vals.length < 3) return "Does Not Exist";
     const last = vals[vals.length - 1], prev = vals[vals.length - 2];
     if (Math.abs(last) > 1e7 && Math.abs(last) > Math.abs(prev) * 2) return last > 0 ? "+∞" : "−∞";
-    if (Math.abs(last - prev) < 1e-4 * Math.max(1, Math.abs(last))) return formatNumber((10 * last - prev) / 9, fmt);
+    if (Math.abs(last - prev) < 1e-4 * Math.max(1, Math.abs(last))) {
+      const lim = (10 * last - prev) / 9;
+      return Math.abs(lim) < 1e-3 * Math.abs(vals[0]) ? "0" : formatNumber(lim, fmt);
+    }
     return "Does Not Exist";
   };
   if (dir === "+inf") return atInf(1);
@@ -423,7 +477,7 @@ export function recurringDecimal(val: number): string | null {
   return `${sign}${whole}.${digs.join("")}`;
 }
 
-// 9. Spreadsheet & TVM & Constants/Conversions
+// 9. Spreadsheet & TVM
 export function evaluateSpreadsheet(grid: string[][]): (number | null)[][] {
   const rows = grid.length, cols = grid[0]?.length ?? 0;
   const cache: (number | null)[][] = Array.from({ length: rows }, () => Array(cols).fill(null));
@@ -497,34 +551,3 @@ export function solveTVM(target: "N" | "I%" | "PV" | "PMT" | "FV", n: number, iP
   }
   return cleanZero(rate * py * 100);
 }
-
-export const CONSTANTS = [
-  { code: "01", sym: "mₚ", name: "Proton mass", val: "1.67262192369E-27", unit: "kg" },
-  { code: "03", sym: "mₑ", name: "Electron mass", val: "9.1093837015E-31", unit: "kg" },
-  { code: "06", sym: "h", name: "Planck constant", val: "6.62607015E-34", unit: "J·s" },
-  { code: "23", sym: "e", name: "Elementary charge", val: "1.602176634E-19", unit: "C" },
-  { code: "24", sym: "Nₐ", name: "Avogadro constant", val: "6.02214076E23", unit: "mol⁻¹" },
-  { code: "25", sym: "k", name: "Boltzmann constant", val: "1.380649E-23", unit: "J/K" },
-  { code: "27", sym: "R", name: "Molar gas constant", val: "8.314462618", unit: "J/(mol·K)" },
-  { code: "28", sym: "c₀", name: "Speed of light", val: "299792458", unit: "m/s" },
-  { code: "35", sym: "g", name: "Standard gravity", val: "9.80665", unit: "m/s²" },
-  { code: "39", sym: "G", name: "Gravitational const", val: "6.67430E-11", unit: "m³/kg·s²" },
-  { code: "40", sym: "atm", name: "Standard atmosphere", val: "101325", unit: "Pa" }
-];
-
-export const CONVERSIONS: { code: string; label: string; fn: (v: number) => number }[] = [
-  { code: "01", label: "in → cm", fn: v => v * 2.54 },
-  { code: "02", label: "cm → in", fn: v => v / 2.54 },
-  { code: "03", label: "ft → m", fn: v => v * 0.3048 },
-  { code: "04", label: "m → ft", fn: v => v / 0.3048 },
-  { code: "19", label: "km/h → m/s", fn: v => v / 3.6 },
-  { code: "20", label: "m/s → km/h", fn: v => v * 3.6 },
-  { code: "23", label: "lb → kg", fn: v => v * 0.45359237 },
-  { code: "24", label: "kg → lb", fn: v => v / 0.45359237 },
-  { code: "25", label: "atm → Pa", fn: v => v * 101325 },
-  { code: "26", label: "Pa → atm", fn: v => v / 101325 },
-  { code: "37", label: "°F → °C", fn: v => ((v - 32) * 5) / 9 },
-  { code: "38", label: "°C → °F", fn: v => (v * 9) / 5 + 32 },
-  { code: "39", label: "J → cal", fn: v => v / 4.184 },
-  { code: "40", label: "cal → J", fn: v => v * 4.184 }
-];

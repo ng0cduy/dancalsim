@@ -1,3 +1,4 @@
+import { CONVERSIONS, convertUnit } from "./lookup.ts";
 export type AngleUnit = "D" | "R" | "G";
 export type DisplayFormat = "Standard" | "Decimal" | "a/b" | "a b/c" | "SCI" | "ENG";
 
@@ -17,12 +18,27 @@ export function cleanZero(v: number): number {
   return Math.abs(v) < 1e-13 ? 0 : v;
 }
 
+// Rounding noise is judged relative to the operands, so genuinely small values (h, mₑ, ...) survive.
+function sumClean(a: number, b: number): number {
+  const s = a + b;
+  if (Number.isInteger(a) && Number.isInteger(b)) return s;
+  return Math.abs(s) < 5e-15 * Math.max(Math.abs(a), Math.abs(b)) ? 0 : s;
+}
+function sinClean(rad: number): number {
+  const v = Math.sin(rad);
+  return Math.abs(v) < 1e-15 * Math.abs(rad) ? 0 : v;
+}
+function cosClean(rad: number): number {
+  const v = Math.cos(rad);
+  return Math.abs(v) < 1e-15 * Math.abs(rad) ? 0 : v;
+}
+
 export class Complex {
   re: number;
   im: number;
   constructor(re: number, im = 0) {
-    this.re = cleanZero(re);
-    this.im = cleanZero(im);
+    this.re = re;
+    this.im = im;
   }
   static zero = new Complex(0, 0);
   static one = new Complex(1, 0);
@@ -35,18 +51,19 @@ export class Complex {
 
   static fromPolar(r: number, ang: number, u: AngleUnit): Complex {
     const rad = toRad(ang, u);
-    return new Complex(r * Math.cos(rad), r * Math.sin(rad));
+    return new Complex(r * cosClean(rad), r * sinClean(rad));
   }
-  add(o: Complex): Complex { return new Complex(this.re + o.re, this.im + o.im); }
-  sub(o: Complex): Complex { return new Complex(this.re - o.re, this.im - o.im); }
+  add(o: Complex): Complex { return new Complex(sumClean(this.re, o.re), sumClean(this.im, o.im)); }
+  sub(o: Complex): Complex { return new Complex(sumClean(this.re, -o.re), sumClean(this.im, -o.im)); }
   neg(): Complex { return new Complex(-this.re, -this.im); }
   mul(o: Complex): Complex {
-    return new Complex(this.re * o.re - this.im * o.im, this.re * o.im + this.im * o.re);
+    return new Complex(sumClean(this.re * o.re, -this.im * o.im), sumClean(this.re * o.im, this.im * o.re));
   }
   div(o: Complex): Complex {
+    if (o.re === 0 && o.im === 0) throw new Error("Math ERROR: Division by zero");
+    if (o.im === 0) return new Complex(this.re / o.re, this.im / o.re);
     const d = o.re * o.re + o.im * o.im;
-    if (d < 1e-30) throw new Error("Math ERROR: Division by zero");
-    return new Complex((this.re * o.re + this.im * o.im) / d, (this.im * o.re - this.re * o.im) / d);
+    return new Complex(sumClean(this.re * o.re, this.im * o.im) / d, sumClean(this.im * o.re, -this.re * o.im) / d);
   }
   static sqrt(z: Complex): Complex {
     const r = z.mag;
@@ -56,7 +73,7 @@ export class Complex {
   }
   static exp(z: Complex): Complex {
     const e = Math.exp(z.re);
-    return new Complex(e * Math.cos(z.im), e * Math.sin(z.im));
+    return new Complex(e * cosClean(z.im), e * sinClean(z.im));
   }
   static ln(z: Complex): Complex {
     const r = z.mag;
@@ -89,7 +106,10 @@ export class Complex {
     if (polar) {
       return `${formatNumber(this.mag, mode)}∠${formatNumber(fromRad(this.argRad, unit), mode)}`;
     }
-    if (this.isReal) return formatNumber(this.re, mode);
+    if (this.isReal) {
+      if (this.re !== 0 && Math.abs(this.re) < 1e-12) return mode === "ENG" ? formatEng(this.re) : formatSci(this.re, 10);
+      return formatNumber(this.re, mode);
+    }
     const imAbs = Math.abs(this.im);
     const imStr = Math.abs(imAbs - 1) < 1e-12 ? "i" : `${formatNumber(imAbs, mode)}i`;
     if (Math.abs(this.re) < 1e-12) return this.im < 0 ? `-${imStr}` : imStr;
@@ -106,6 +126,7 @@ export function gcdInt(a: number, b: number): number {
 
 export function approxRational(value: number, maxDen = 10000, tol = 1e-10): { num: number; den: number } | null {
   if (!Number.isFinite(value) || Math.abs(value) >= 1e12) return null;
+  if (Math.abs(value) >= 1e10 && !Number.isInteger(value)) return null;
   const sign = value < 0 ? -1 : 1;
   const x = Math.abs(value);
   let h1 = 1, h2 = 0, k1 = 0, k2 = 1, b = x;
@@ -148,15 +169,12 @@ export function formatDecimal(raw: number, digits = 10): string {
 }
 
 export function formatSci(raw: number, sig = 9): string {
-  const v = cleanZero(raw);
-  if (v === 0) return "0";
-  const exp = Math.floor(Math.log10(Math.abs(v)));
-  const m = v / Math.pow(10, exp);
-  return `${trimZeros(m.toFixed(Math.max(1, sig - 1)))}×10^${exp}`;
+  if (raw === 0) return "0";
+  const [m, exp] = raw.toExponential(sig - 1).split("e");
+  return `${trimZeros(m)}×10^${Number(exp)}`;
 }
 
-export function formatEng(raw: number): string {
-  const v = cleanZero(raw);
+export function formatEng(v: number): string {
   if (v === 0) return "0";
   const exp = Math.floor(Math.log10(Math.abs(v)) / 3) * 3;
   const m = v / Math.pow(10, exp);
@@ -175,13 +193,15 @@ export function formatStandard(raw: number): string {
   const v = cleanZero(raw);
   if (!Number.isFinite(v)) return formatDecimal(v);
   if (v === 0) return "0";
+  // No fraction shown here (denominator ≤ 1000) can be this small.
+  if (Math.abs(v) < 1e-3) return formatDecimal(v);
   const rat = approxRational(v, 1000, 1e-11);
   if (rat) {
     if (rat.den === 1) return String(rat.num);
     if (Math.abs(rat.num) < 10000) return `${rat.num}/${rat.den}`;
   }
   const piR = approxRational(v / Math.PI, 120, 1e-10);
-  if (piR && piR.num !== 0) return fmtSym(piR.num, piR.den, "π");
+  if (piR && piR.num !== 0 && Math.abs(piR.num) <= 10000) return fmtSym(piR.num, piR.den, "π");
   for (const k of [2, 3, 5, 6, 7, 10, 11, 13, 14, 15]) {
     const rr = approxRational(v / Math.sqrt(k), 48, 1e-10);
     if (rr && rr.num !== 0 && Math.abs(rr.num) <= 48) return fmtSym(rr.num, rr.den, `√${k}`);
@@ -196,7 +216,7 @@ export function formatNumber(raw: number, mode: DisplayFormat): string {
   if (mode === "SCI") return formatSci(v);
   if (mode === "ENG") return formatEng(v);
   const r = approxRational(v, 10000, 1e-10);
-  if (!r) return formatDecimal(v);
+  if (!r || (r.num === 0 && v !== 0)) return formatDecimal(v);
   if (mode === "a/b" || r.den === 1) return r.den === 1 ? `${r.num}` : `${r.num}/${r.den}`;
   const whole = Math.trunc(r.num / r.den);
   const rem = Math.abs(r.num % r.den);
@@ -205,16 +225,22 @@ export function formatNumber(raw: number, mode: DisplayFormat): string {
 
 // MARK: - Tokenizer & Recursive Descent Parser
 
+const CONV_RE = new RegExp(CONVERSIONS.map(c => c.name).sort((a, b) => b.length - a.length)
+  .map(n => n.replace(/[()]/g, "\\$&")).join("|"), "g");
+
 export interface EvalContext {
   angleUnit: AngleUnit;
   complexMode: boolean;
   variables: Record<string, Complex>;
+  // Set when Pol( or Rec( is evaluated: (r, θ) or (x, y).
+  pair?: { name: "Pol" | "Rec"; a: number; b: number };
 }
 
 type Tok =
   | { t: "num"; v: number }
   | { t: "id"; v: string }
-  | { t: "op"; v: string };
+  | { t: "op"; v: string }
+  | { t: "conv"; v: number }; // index in CONVERSIONS
 
 const FUNC_NAMES = new Set([
   "sin", "cos", "tan", "asin", "acos", "atan",
@@ -222,8 +248,17 @@ const FUNC_NAMES = new Set([
   "log", "ln", "logbase", "sqrt", "cbrt", "nthroot",
   "abs", "exp", "floor", "ceil", "round", "fact",
   "gcd", "lcm", "intg", "deriv", "sum", "prod",
-  "arg", "conjg", "rep", "imp", "ranint"
+  "arg", "conjg", "rep", "imp", "ranint", "rnd", "pol", "rec"
 ]);
+
+// Names the keypad can type back to back ("πx", "2AB", "Asin("), longest first.
+const NAMES = [...FUNC_NAMES, "nthRoot", "Rnd", "Pol", "Rec", "PreAns", "Ans", "Ran#", "pi", ..."ABCDEFMxyzeit"]
+  .sort((a, b) => b.length - a.length);
+const NAMES_RE = new RegExp(NAMES.join("|"), "g");
+function splitNames(id: string): string[] {
+  const parts = id.match(NAMES_RE);
+  return parts && parts.join("") === id ? parts : [id];
+}
 
 function gammaLanczos(z: number): number {
   const g = 7;
@@ -270,6 +305,7 @@ export function nCr(n: number, r: number): number {
 
 export function tokenize(raw: string): Tok[] {
   const s = raw
+    .replace(CONV_RE, m => `▸${CONVERSIONS.findIndex(c => c.name === m)};`)
     .replace(/×|·/g, "*")
     .replace(/÷/g, "/")
     .replace(/−|–/g, "-")
@@ -324,7 +360,15 @@ export function tokenize(raw: string): Tok[] {
       let id = "";
       while (i < s.length && /[a-zA-Z0-9_#]/.test(s[i])) id += s[i++];
       if (id === "nCr" || id === "nPr") rawToks.push({ t: "op", v: id });
-      else rawToks.push({ t: "id", v: id });
+      else for (const v of splitNames(id)) rawToks.push({ t: "id", v });
+      continue;
+    }
+
+    if (c === "▸") {
+      const end = s.indexOf(";", i);
+      if (end < 0) throw new Error("Syntax ERROR");
+      rawToks.push({ t: "conv", v: Number(s.slice(i + 1, end)) });
+      i = end + 1;
       continue;
     }
 
@@ -336,17 +380,17 @@ export function tokenize(raw: string): Tok[] {
     throw new Error(`Syntax ERROR: '${c}'`);
   }
 
-  // Insert implicit multiplication
+  // Insert implicit multiplication ("&"), which binds tighter than × and ÷ as on Casio: 1÷2π = 1÷(2π)
   const out: Tok[] = [];
   for (const tok of rawToks) {
     const prev = out[out.length - 1];
     if (prev) {
       const prevVal =
-        prev.t === "num" ||
+        prev.t === "num" || prev.t === "conv" ||
         (prev.t === "op" && [")", "!", "%", "²", "³", "~"].includes(prev.v)) ||
         (prev.t === "id" && !FUNC_NAMES.has(prev.v.toLowerCase()));
       const nextVal = tok.t === "num" || tok.t === "id" || (tok.t === "op" && tok.v === "(");
-      if (prevVal && nextVal) out.push({ t: "op", v: "*" });
+      if (prevVal && nextVal) out.push({ t: "op", v: "&" });
     }
     out.push(tok);
   }
@@ -381,11 +425,28 @@ class Parser {
     return lhs;
   }
 
+  private parseImplied(): Complex {
+    let lhs = this.parseConv();
+    while (this.isOp("&")) { this.adv(); lhs = lhs.mul(this.parseConv()); }
+    return lhs;
+  }
+
+  // Unit commands bind looser than the minus sign, as on Casio: -40°F▸°C = (-40)°F▸°C
+  private parseConv(): Complex {
+    let v = this.parseUnary();
+    while (this.cur?.t === "conv") {
+      const { from, to } = CONVERSIONS[(this.adv() as { v: number }).v];
+      if (!v.isReal) throw new Error("Math ERROR");
+      v = new Complex(convertUnit(v.re, from, to));
+    }
+    return v;
+  }
+
   private parseComb(): Complex {
-    let lhs = this.parseUnary();
+    let lhs = this.parseImplied();
     while (this.cur?.t === "op" && ["nCr", "nPr", "∠"].includes(this.cur.v)) {
       const op = this.adv().v;
-      const rhs = this.parseUnary();
+      const rhs = this.parseImplied();
       if (!lhs.isReal || !rhs.isReal) throw new Error("Math ERROR: requires real args");
       if (op === "nCr") lhs = new Complex(nCr(lhs.re, rhs.re));
       else if (op === "nPr") lhs = new Complex(nPr(lhs.re, rhs.re));
@@ -424,6 +485,12 @@ class Parser {
     return v;
   }
 
+  // As on Casio, closing parentheses may be left out at the very end.
+  private closeParen() {
+    if (this.isOp(")")) this.adv();
+    else if (!this.isEnd) throw new Error("Syntax ERROR: missing ')'");
+  }
+
   private parsePrim(): Complex {
     const tok = this.cur;
     if (!tok) throw new Error("Syntax ERROR");
@@ -431,8 +498,7 @@ class Parser {
     if (tok.t === "op" && tok.v === "(") {
       this.adv();
       const v = this.parseExpr();
-      if (!(this.cur?.t === "op" && this.cur.v === ")")) throw new Error("Syntax ERROR: missing ')'");
-      this.adv();
+      this.closeParen();
       return v;
     }
     if (tok.t === "id") {
@@ -462,8 +528,7 @@ class Parser {
           else break;
         }
       }
-      if (!this.isOp(")")) throw new Error("Syntax ERROR: missing ')'");
-      this.adv();
+      this.closeParen();
     } else {
       args.push(this.parseUnary());
     }
@@ -472,12 +537,12 @@ class Parser {
       return args[idx].re;
     };
     switch (name) {
-      case "sin": return new Complex(Math.sin(toRad(r(0), this.ctx.angleUnit)));
-      case "cos": return new Complex(Math.cos(toRad(r(0), this.ctx.angleUnit)));
+      case "sin": return new Complex(sinClean(toRad(r(0), this.ctx.angleUnit)));
+      case "cos": return new Complex(cosClean(toRad(r(0), this.ctx.angleUnit)));
       case "tan": {
         const rad = toRad(r(0), this.ctx.angleUnit);
-        if (Math.abs(Math.cos(rad)) < 1e-14) throw new Error("Math ERROR: tan");
-        return new Complex(Math.tan(rad));
+        if (cosClean(rad) === 0) throw new Error("Math ERROR: tan");
+        return new Complex(sinClean(rad) === 0 ? 0 : Math.tan(rad));
       }
       case "asin": { const x = r(0); if (x < -1 || x > 1) throw new Error("Math ERROR"); return new Complex(fromRad(Math.asin(x), this.ctx.angleUnit)); }
       case "acos": { const x = r(0); if (x < -1 || x > 1) throw new Error("Math ERROR"); return new Complex(fromRad(Math.acos(x), this.ctx.angleUnit)); }
@@ -530,6 +595,17 @@ class Parser {
       case "conjg": return args[0].conj;
       case "rep": return new Complex(args[0].re);
       case "imp": return new Complex(args[0].im);
+      case "rnd": return new Complex(Number(r(0).toPrecision(10)));
+      case "pol": {
+        const x = r(0), y = r(1), a = Math.hypot(x, y);
+        this.ctx.pair = { name: "Pol", a, b: fromRad(Math.atan2(y, x), this.ctx.angleUnit) };
+        return new Complex(a);
+      }
+      case "rec": {
+        const v = Complex.fromPolar(r(0), r(1), this.ctx.angleUnit);
+        this.ctx.pair = { name: "Rec", a: v.re, b: v.im };
+        return new Complex(v.re);
+      }
       case "ranint": {
         const a = Math.round(r(0)), b = Math.round(r(1));
         if (a > b) throw new Error("Math ERROR");
@@ -556,7 +632,8 @@ class Parser {
         slices[slices.length - 1].push(tok);
       }
     }
-    const evalSlice = (sl: Tok[], xVal?: number): number => {
+    const evalSlice = (sl: Tok[] | undefined, xVal?: number): number => {
+      if (!sl) throw new Error("Syntax ERROR");
       const ctx: EvalContext = {
         ...this.ctx,
         variables: xVal !== undefined ? { ...this.ctx.variables, x: new Complex(xVal) } : this.ctx.variables
@@ -580,13 +657,13 @@ class Parser {
         return adapt(x0, xm, f0, fl, fm, left, tol / 2, d - 1) + adapt(xm, x1, fm, fr, f1, right, tol / 2, d - 1);
       };
       const fa = f(a), fb = f(b), fm = f(0.5 * (a + b));
-      return new Complex(adapt(a, b, fa, fm, fb, simp(a, b, fa, fm, fb), 1e-9, 14));
+      return new Complex(cleanZero(adapt(a, b, fa, fm, fb, simp(a, b, fa, fm, fb), 1e-9, 14)));
     }
     if (name === "deriv") {
       const x0 = evalSlice(slices[1]);
       const h = Math.max(1e-5, Math.abs(x0) * 1e-5);
       const f = (x: number) => evalSlice(slices[0], x);
-      return new Complex((-f(x0 + 2 * h) + 8 * f(x0 + h) - 8 * f(x0 - h) + f(x0 - 2 * h)) / (12 * h));
+      return new Complex(cleanZero((-f(x0 + 2 * h) + 8 * f(x0 + h) - 8 * f(x0 - h) + f(x0 - 2 * h)) / (12 * h)));
     }
     const a = Math.round(evalSlice(slices[1])), b = Math.round(evalSlice(slices[2]));
     if (a > b || b - a > 100000) throw new Error("Math ERROR");
@@ -595,7 +672,7 @@ class Parser {
       const term = evalSlice(slices[0], k);
       if (name === "sum") acc += term; else acc *= term;
     }
-    return new Complex(acc);
+    return new Complex(cleanZero(acc));
   }
 }
 

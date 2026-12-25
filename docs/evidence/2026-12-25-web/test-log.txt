@@ -1,0 +1,447 @@
+== tsc --noEmit: 0 lines of errors
+
+== tests/verify.ts
+Running CasioSim Windows Math Core tests...
+  [PASS] 2 + 3 × 4 = 14
+  [PASS] 2(3+4) = 14
+  [PASS] 5C2 = 10
+  [PASS] 5P2 = 20
+  [PASS] sin(45°) = √2/2
+  [PASS] ∫(x^2, 0, 1) = 1/3
+  [PASS] d/dx(x^3, 2) = 12
+  [PASS] Complex (1+2i)(3-i) = 5+5i
+  [PASS] Complex im = 5
+  [PASS] SHIFT+SOLVE 2^x + x = 10
+  [PASS] Linear system unique (2,1)
+  [PASS] Poly x^2-5x+6 root1 = 3
+  [PASS] INEQ x^2-5x+6 > 0
+  [PASS] Limit sin(x)/x = 1
+  [PASS] Limit (2x+1)/(x-3) +inf = 2
+  [PASS] Vector cross [1,2,3]×[4,5,6]
+  [PASS] Matrix rref rank = 2
+  [PASS] STAT mean = 6
+  [PASS] STAT Reg b = 2
+  [PASS] DIST NormalCD(-1,1) ≈ 0.682689
+  [PASS] DIST InvNorm(0.975) ≈ 1.959964
+  [PASS] FACT 1260 = 2²×3²×5×7
+  [PASS] Recurring 1/3 = 0.(3)
+  [PASS] Spreadsheet =A1+B1
+  [PASS] Spreadsheet =SUM(A1:A2)
+  [PASS] TVM PMT ≈ -386.656
+  [PASS] Graph 1/x splits asymptote
+  [PASS] Graph zeros x^2-4
+  [PASS] Graph intersections
+  [PASS] Parametric circle
+  [PASS] Polar rose
+
+Summary: 31 passed, 0 failed.
+
+== tests/mathInput.test.ts
+Natural display editor tests...
+  [PASS] 1 □/□ 2 → 1/2 = 0.5
+  [PASS] frac then digits fills num then den: □/□ 3 → 4 = 0.75
+  [PASS] 1+1/2 keeps + outside the fraction = 1.5
+  [PASS] 1/2>+1 exits the fraction = 1.5
+  [PASS] 2 × 1/3 > × 3 = 2
+  [PASS] nested 1/(1/2) = 2
+  [PASS] √ template: √9>+1 = 4
+  [PASS] power template: 2^3>+1 = 9
+  [PASS] up/down switches num/den: 1/2 a 0 → 10/2 = 5
+  [PASS] DEL at denominator start unwraps the fraction
+  [PASS] DEL at denominator start keeps contents in place
+  [PASS] empty slot is a syntax error
+  [PASS] result 3/4 renders stacked
+  [PASS] result -√2/2 keeps sign outside
+  [PASS] result 2π/3 stacks 2π over 3
+
+Result: 15 passed, 0 failed
+
+== tests/regress.test.ts
+Regression tests...
+  [PASS] 999999999999+1
+  [PASS] 99999999999.9 rounds up cleanly
+  [PASS] 2500π stays exact
+  [PASS] h × c
+  [PASS] tiny value displays
+  [PASS] 1E-12 displays
+  [PASS] 1 ÷ 1E-20
+  [PASS] sin(180) = 0
+  [PASS] cos(90) = 0
+  [PASS] tan(180) = 0
+  [PASS] sin(360000) = 0
+  [PASS] 0.1+0.2-0.3 = 0
+  [PASS] √(2)²-2 = 0
+  [PASS] √(3)×√(3)-3 = 0
+  [PASS] 1÷sin(180)
+  [PASS] tan(90)
+  [PASS] 1÷0
+  [PASS] 1E15+1-1E15 is exact for integers
+  [PASS] e^(iπ) = -1
+  [PASS] 2∠90 = 2i
+  [PASS] 1÷2π
+  [PASS] 6÷2(1+2)
+  [PASS] 6÷2×3
+  [PASS] -2²
+  [PASS] 2^2π
+  [PASS] 2x²
+  [PASS] 5C2
+  [PASS] πx
+  [PASS] AB
+  [PASS] 2ABx
+  [PASS] xsin(30)
+  [PASS] AnsA
+  [PASS] unknown name is still an error
+  [PASS] sin(30
+  [PASS] 2(3+4
+  [PASS] 2)3
+  [PASS] ()
+  [PASS] open paren inside √ stays inside √
+  [PASS] Rnd(1÷3)×3
+  [PASS] Pol(3,4) returns r
+  [PASS] Pol(3,4) angle
+  [PASS] Rec(2,30)
+  [PASS] INS √ before 12+1
+  [PASS] INS √ before (1+2)3
+  [PASS] INS √ before sin(30)+1
+  [PASS] INS √ at the end
+  [PASS] (x-1)³
+  [PASS] (x-1)⁴
+  [PASS] (x²-2)²
+  [PASS] (x²+1)²
+  [PASS] (x-1)²(x-2)
+  [PASS] x³ = 0
+  [PASS] x³-x
+  [PASS] 1 and 1.001 are not merged
+  [PASS] x²-5x+6 unchanged
+  [PASS] x² = 4E-30 keeps tiny roots
+  [PASS] (x-1)³ > 0
+  [PASS] (x-1)²(x-2) < 0
+  [PASS] (x²-9)/(x-3)=6
+  [PASS] x²/x=0
+  [PASS] 1/(x-1)=0
+  [PASS] 1/x=0
+  [PASS] x²-5x+6=0 is exactly 2
+  [PASS] 2^x=8 is exactly 3
+  [PASS] rational equation
+  [PASS] √(x+7)=x-5
+  [PASS] (x²-9)/(x-3)=7
+  [PASS] (x-1)²=0 is exactly 1
+  [PASS] tiny coefficients
+  [PASS] tiny solution
+  [PASS] x²=2
+  [PASS] lim sin(x)/x, x→+∞
+  [PASS] lim 1/x, x→−∞
+  [PASS] lim (2x+1)/(x-3), x→+∞
+  [PASS] lim of a tiny constant
+
+Regressions: 75 passed, 0 failed
+
+== tests/lookup.test.ts
+Lookup tests...
+  [PASS] 118 elements
+  [PASS] symbols are unique
+  [PASS] every mass is a number
+  [PASS] masses are in a sane order
+  [PASS] Z=1
+  [PASS] Z=8
+  [PASS] Z=17
+  [PASS] Z=26
+  [PASS] Z=79
+  [PASS] Z=92
+  [PASS] Z=118
+  [PASS] search 79
+  [PASS] search au
+  [PASS] search vàng
+  [PASS] search vang (no accents)
+  [PASS] search dong
+  [PASS] search sodium
+  [PASS] search o puts oxygen first
+  [PASS] search natri
+  [PASS] search nonsense
+  [PASS] search 0 and 119
+  [PASS] empty search lists all
+  [PASS] every constant parses to a non-zero number
+  [PASS] ħ = h/2π ≈ 1.054571817e-34
+  [PASS] ε₀μ₀c² = 1 ≈ 1
+  [PASS] Z₀ = μ₀c ≈ 376.730313412
+  [PASS] F = e·NA ≈ 96485.33212
+  [PASS] R = k·NA ≈ 8.314462618
+  [PASS] u = 1 g / NA ≈ 1.66053906892e-27
+  [PASS] Φ₀ = h/2e ≈ 2.067833848e-15
+  [PASS] KJ = 2e/h ≈ 483597848400000
+  [PASS] RK = h/e² ≈ 25812.80745
+  [PASS] G₀ = 2e²/h ≈ 0.00007748091729
+  [PASS] μB = eħ/2mₑ ≈ 9.2740100657e-24
+  [PASS] λC = h/mₑc ≈ 2.42631023538e-12
+  [PASS] λCp = h/mₚc ≈ 1.3214098536e-15
+  [PASS] λCn = h/mₙc ≈ 1.31959090382e-15
+  [PASS] R∞ = α²mₑc/2h ≈ 10973731.568157
+  [PASS] rₑ = α²a₀ ≈ 2.8179403205e-15
+  [PASS] c₂ = hc/k ≈ 0.01438776877
+  [PASS] c₁ = 2πhc² ≈ 3.741771852e-16
+  [PASS] σ ≈ 5.670374419e-8
+  [PASS] Vm (1 atm) ≈ 0.02241396954
+  [PASS] Vm (100 kPa) ≈ 0.02271095464
+  [PASS] Vm (25 °C, 1 bar) ≈ 0.0247895703
+  [PASS] lP ≈ 1.616255e-35
+  [PASS] 1 in = 2.54 cm
+  [PASS] 1 mile = 1.609344 km
+  [PASS] 36 km/h = 10 m/s
+  [PASS] 100 °C = 212 °F
+  [PASS] 32 °F = 0 °C
+  [PASS] -40 °F = -40 °C
+  [PASS] 0 °C = 273.15 K
+  [PASS] 1 atm = 760 mmHg
+  [PASS] 1 bar = 14.5038 lbf/in²
+  [PASS] 1 kWh = 3600 kJ
+  [PASS] 1 J in eV
+  [PASS] 1 lb = 16 oz
+  [PASS] 1 ha = 10000 m²
+  [PASS] 1 gal (US) = 3.785411784 L
+  [PASS] 1 hp = 745.6998… W
+  [PASS] there and back
+  [PASS] constant menus match the fx-580VN X
+  [PASS] Universal: symbols in order
+  [PASS] Universal: values
+  [PASS] Electromagnetic: symbols in order
+  [PASS] Electromagnetic: values
+  [PASS] Atomic&Nuclear: symbols in order
+  [PASS] Atomic&Nuclear: values
+  [PASS] Physico-Chem: symbols in order
+  [PASS] Physico-Chem: values
+  [PASS] Adopted Values: symbols in order
+  [PASS] Adopted Values: values
+  [PASS] Other: symbols in order
+  [PASS] Other: values
+  [PASS] symbols are unique
+  [PASS] conversion commands match the fx-880BTG
+  [PASS] 5cm▸in ≈ 1.968503937
+  [PASS] 5cm▸in+1 ≈ 2.968503937
+  [PASS] 2×1in▸cm ≈ 5.08
+  [PASS] 1÷2in▸cm ≈ 0.19685039370078738
+  [PASS] (1+1)in▸cm ≈ 5.08
+  [PASS] 2³cm▸in ≈ 3.149606299212598
+  [PASS] 5cm▸in2 ≈ 3.937007874
+  [PASS] -40°F▸°C ≈ -40
+  [PASS] −40°C▸°F ≈ -40
+  [PASS] 10−-40°F▸°C ≈ 50
+  [PASS] 100°C▸°F°F▸°C ≈ 100
+  [PASS] 1n mile▸m ≈ 1852
+  [PASS] 1mile▸km ≈ 1.609344
+  [PASS] 1kgf·m▸J ≈ 9.80665
+  [PASS] 1cal₁₅▸J ≈ 4.1858
+  [PASS] 1kgf/cm²▸Pa ≈ 98066.5
+  [PASS] 1lbf/in²▸kPa ≈ 6.894757293
+  [PASS] 1pc▸km ≈ 30856775810000
+  [PASS] 1gal(UK)▸L ≈ 4.54609
+  [PASS] sin(1in▸cm) ≈ 0.044316843913011966
+  [PASS] every command is understood
+  [PASS] a command needs a value before it
+
+Lookup: 99 passed, 0 failed
+
+== tests/keys.test.ts
+Key sequence tests...
+  [PASS] STO STO → ac
+  [PASS] STO STO → ac → sin
+  [PASS] STO STO → on
+  [PASS] STO STO → on → sin
+  [PASS] STO STO → ~Escape
+  [PASS] STO STO → ~Escape → sin
+  [PASS] SHIFT STO → ac
+  [PASS] SHIFT STO → ac → sin
+  [PASS] SHIFT STO → on
+  [PASS] SHIFT STO → on → sin
+  [PASS] SHIFT STO → ~Escape
+  [PASS] SHIFT STO → ~Escape → sin
+  [PASS] CONST → ac
+  [PASS] CONST → ac → sin
+  [PASS] CONST → on
+  [PASS] CONST → on → sin
+  [PASS] CONST → ~Escape
+  [PASS] CONST → ~Escape → sin
+  [PASS] CONV → ac
+  [PASS] CONV → ac → sin
+  [PASS] CONV → on
+  [PASS] CONV → on → sin
+  [PASS] CONV → ~Escape
+  [PASS] CONV → ~Escape → sin
+  [PASS] MATRIX → ac
+  [PASS] MATRIX → ac → sin
+  [PASS] MATRIX → on
+  [PASS] MATRIX → on → sin
+  [PASS] MATRIX → ~Escape
+  [PASS] MATRIX → ~Escape → sin
+  [PASS] STO armed → ac
+  [PASS] STO armed → ac → sin
+  [PASS] STO armed → on
+  [PASS] STO armed → on → sin
+  [PASS] STO armed → ~Escape
+  [PASS] STO armed → ~Escape → sin
+  [PASS] hyp → ac
+  [PASS] hyp → ac → sin
+  [PASS] hyp → on
+  [PASS] hyp → on → sin
+  [PASS] hyp → ~Escape
+  [PASS] hyp → ~Escape → sin
+  [PASS] SHIFT → ac
+  [PASS] SHIFT → ac → sin
+  [PASS] SHIFT → on
+  [PASS] SHIFT → on → sin
+  [PASS] SHIFT → ~Escape
+  [PASS] SHIFT → ~Escape → sin
+  [PASS] ALPHA → ac
+  [PASS] ALPHA → ac → sin
+  [PASS] ALPHA → on
+  [PASS] ALPHA → on → sin
+  [PASS] ALPHA → ~Escape
+  [PASS] ALPHA → ~Escape → sin
+  [PASS] SOLVE → ac
+  [PASS] SOLVE → ac → sin
+  [PASS] SOLVE → on
+  [PASS] SOLVE → on → sin
+  [PASS] SOLVE → ~Escape
+  [PASS] SOLVE → ~Escape → sin
+  [PASS] CALC → ac
+  [PASS] CALC → ac → sin
+  [PASS] CALC → on
+  [PASS] CALC → on → sin
+  [PASS] CALC → ~Escape
+  [PASS] CALC → ~Escape → sin
+  [PASS] error → ac
+  [PASS] error → ac → sin
+  [PASS] error → on
+  [PASS] error → on → sin
+  [PASS] error → ~Escape
+  [PASS] error → ~Escape → sin
+  [PASS] MODE → ac
+  [PASS] MODE → ac → sin
+  [PASS] MODE → on
+  [PASS] MODE → on → sin
+  [PASS] MODE → ~Escape
+  [PASS] MODE → ~Escape → sin
+  [PASS] AC keeps variables
+  [PASS] AC keeps Ans
+  [PASS] ▲ after AC recalls the last expression
+  [PASS] keyboard ▲ does the same
+  [PASS] S⇔D after AC does not bring back the old result
+  [PASS] + after AC does not type Ans
+  [PASS] + after = types Ans
+  [PASS] AC from the variable screen returns to CMPLX
+  [PASS] history reappears for new results only
+  [PASS] 5= AC 7 STO B
+  [PASS] 5= 7 STO B
+  [PASS] 4= STO A 3 STO A
+  [PASS] 5= AC 7 M+
+  [PASS] 5 M+ then 2 M−
+  [PASS] 5= STO A stores the result
+  [PASS] 5= DEL 8 STO A
+  [PASS] 5= ◄ STO A
+  [PASS] AC STO A stores Ans
+  [PASS] error does not overwrite a variable
+  [PASS] unevaluated error does not overwrite either
+  [PASS] variable screen STO uses the typed expression
+  [PASS] variable screen lists y and z
+  [PASS] recalled history stores its own result
+  [PASS] 12= AC 7 FACT
+  [PASS] FACT of a non-integer
+  [PASS] typing clears the old result
+  [PASS] CALC keypad entry stays in CALC
+  [PASS] CALC DEL
+  [PASS] CALC x=1.5 → x²
+  [PASS] CALC negative
+  [PASS] CALC fraction key
+  [PASS] = uses the edited equation
+  [PASS] reopening SOLVE clears the old answer
+  [PASS] Pol(3,4)
+  [PASS] Pol stores y
+  [PASS] Pol survives S⇔D
+  [PASS] Rec(2,30)
+  [PASS] Rnd
+  [PASS] INS then √
+  [PASS] INS is cancelled by AC
+  [PASS] triple root is grouped
+  [PASS] element search narrows the list
+  [PASS] inserting returns to COMP
+  [PASS] 2 then Au = 2 × 196.97
+  [PASS] h × c
+  [PASS] manual example: 1 ÷ √(ε₀μ₀)
+  [PASS] picked by letter key (D = μₚ)
+  [PASS] picked by M
+  [PASS] picked by x
+  [PASS] picked on the hardware keyboard
+  [PASS] no item under that key
+  [PASS] DEL removes the whole constant
+  [PASS] 2c₀ multiplies
+  [PASS] a fraction takes the constant as numerator
+  [PASS] elementary charge is not Euler's e
+  [PASS] negative constant after minus
+  [PASS] ◀ goes back to the categories
+  [PASS] hardware ← goes back
+  [PASS] the menu starts at the categories again
+  [PASS] click a row
+  [PASS] AC leaves the menu
+  [PASS] STO still works after a constant
+  [PASS] constants return to CMPLX
+  [PASS] manual example: 5cm▸in
+  [PASS] 100 km/h in m/s
+  [PASS] S⇔D gives the exact fraction
+  [PASS] DEL removes the whole command
+  [PASS] 10th command is on A
+  [PASS] a command after a result uses Ans
+  [PASS] −40 °F
+  [PASS] no number before the command
+  [PASS] starts with the first pair
+  [PASS] swap direction
+  [PASS] live update
+  [PASS] bad input
+  [PASS] insert the converted value
+  [PASS] guide COMP: 1 frac 2 right add 1 frac 3 eq
+  [PASS] guide COMP: 1 frac 4 eq sd
+  [PASS] guide COMP: sqrt 8 eq
+  [PASS] guide COMP: 2 pow 1 0 eq
+  [PASS] guide COMP: shift sin 0 dot 5 rp eq
+  [PASS] guide COMP: log 2 shift rp 8 rp eq
+  [PASS] guide COMP: 5 alpha varx eq
+  [PASS] guide COMP: 5 shift div 2 eq
+  [PASS] guide COMP: intg varx sq shift rp 0 shift rp 3 rp eq
+  [PASS] guide COMP: shift intg varx sq shift rp 3 rp eq
+  [PASS] guide COMP: shift logb varx shift rp 1 shift rp 1 0 rp eq
+  [PASS] guide COMP: 6 0 #btnFact
+  [PASS] guide COMP: 1 7 div 5 #btnDivR
+  [PASS] guide COMP: 1 div 3 #btnRec
+  [PASS] guide VARS: 5 sto neg
+  [PASS] guide VARS: 5 sto neg ac alpha neg mul 2 eq
+  [PASS] guide VARS: 5 mplus ac 3 mplus ac alpha mplus eq
+  [PASS] guide SOLVE: 2 varx add 1 alpha calc 7 shift calc eq
+  [PASS] guide SOLVE: varx sq add 1 calc 3 eq
+  [PASS] guide CONST: 2 mul shift 7 1 3 eq sd
+  [PASS] guide CONV: 5 shift 8 1 2 eq
+  [PASS] guide CONV: neg 4 0 shift 8 9 1 eq
+  [PASS] guide CMPLX: shift 2 lp 3 add 4 shift hyp rp mul 2 eq
+  [PASS] guide CMPLX: shift 2 shift neg 3 add 4 shift hyp rp eq
+  [PASS] every mode has a topic
+  [PASS] each screen opens its own topic
+  [PASS] a fresh calculator opens Start here
+  [PASS] SOLVE opens its topic
+  [PASS] Esc closes the guide and keeps the expression
+  [PASS] Close button
+  [PASS] no raw key names
+  [PASS] guide: English has no Vietnamese, and each text has its own translation
+  [PASS] English mode shows no Vietnamese
+  [PASS] Vietnamese mode shows no untranslated text
+  [PASS] every error message is translated
+  [PASS] switching translates what is already on screen
+  [PASS] switching keeps the expression
+  [PASS] switching back
+  [PASS] limit without a value
+  [PASS] the choice is remembered
+  [PASS] element names follow the language
+
+Keys: 195 passed, 0 failed
+
+== vite build
+../../../../../..distcheck/assets/index-BnggYPW2.css   13.59 kB │ gzip:  3.74 kB
+../../../../../..distcheck/assets/core-BUhCcD2K.js      2.70 kB │ gzip:  1.11 kB
+../../../../../..distcheck/assets/index-BKXGs4Ge.js   126.33 kB │ gzip: 42.20 kB
+✓ built in 169ms
