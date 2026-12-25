@@ -5,8 +5,23 @@ public struct ComplexNumber: Equatable, Sendable {
     public var im: Double
 
     public init(_ re: Double, _ im: Double = 0.0) {
-        self.re = NumberFormatterHelper.cleanZero(re)
-        self.im = NumberFormatterHelper.cleanZero(im)
+        self.re = re
+        self.im = im
+    }
+
+    // Rounding noise is judged relative to the operands, so genuinely small values (h, mₑ, ...) survive.
+    private static func sumClean(_ a: Double, _ b: Double) -> Double {
+        let s = a + b
+        if a == a.rounded() && b == b.rounded() { return s }
+        return abs(s) < 5e-15 * max(abs(a), abs(b)) ? 0 : s
+    }
+    static func sinClean(_ rad: Double) -> Double {
+        let v = sin(rad)
+        return abs(v) < 1e-15 * abs(rad) ? 0 : v
+    }
+    static func cosClean(_ rad: Double) -> Double {
+        let v = cos(rad)
+        return abs(v) < 1e-15 * abs(rad) ? 0 : v
     }
 
     public static let zero = ComplexNumber(0, 0)
@@ -15,20 +30,20 @@ public struct ComplexNumber: Equatable, Sendable {
 
     public var isReal: Bool { abs(im) < 1e-12 }
     public var magnitude: Double { hypot(re, im) }
-    public var argumentRadians: Double { atan2(im, re) }
+    public var argumentRadians: Double { atan2(im == 0 ? 0 : im, re) } // -0 would turn Arg(-1) into -180°
     public var conjugate: ComplexNumber { ComplexNumber(re, -im) }
 
     public static func fromPolar(r: Double, angle: Double, unit: AngleUnit) -> ComplexNumber {
         let rad = unit.toRadians(angle)
-        return ComplexNumber(r * cos(rad), r * sin(rad))
+        return ComplexNumber(r * cosClean(rad), r * sinClean(rad))
     }
 
     public static func + (lhs: ComplexNumber, rhs: ComplexNumber) -> ComplexNumber {
-        ComplexNumber(lhs.re + rhs.re, lhs.im + rhs.im)
+        ComplexNumber(sumClean(lhs.re, rhs.re), sumClean(lhs.im, rhs.im))
     }
 
     public static func - (lhs: ComplexNumber, rhs: ComplexNumber) -> ComplexNumber {
-        ComplexNumber(lhs.re - rhs.re, lhs.im - rhs.im)
+        ComplexNumber(sumClean(lhs.re, -rhs.re), sumClean(lhs.im, -rhs.im))
     }
 
     public static prefix func - (v: ComplexNumber) -> ComplexNumber {
@@ -36,15 +51,16 @@ public struct ComplexNumber: Equatable, Sendable {
     }
 
     public static func * (lhs: ComplexNumber, rhs: ComplexNumber) -> ComplexNumber {
-        ComplexNumber(lhs.re * rhs.re - lhs.im * rhs.im, lhs.re * rhs.im + lhs.im * rhs.re)
+        ComplexNumber(sumClean(lhs.re * rhs.re, -lhs.im * rhs.im), sumClean(lhs.re * rhs.im, lhs.im * rhs.re))
     }
 
     public static func / (lhs: ComplexNumber, rhs: ComplexNumber) throws -> ComplexNumber {
+        guard rhs.re != 0 || rhs.im != 0 else { throw CalcError.mathError("Division by zero") }
+        if rhs.im == 0 { return ComplexNumber(lhs.re / rhs.re, lhs.im / rhs.re) }
         let denom = rhs.re * rhs.re + rhs.im * rhs.im
-        guard denom > 1e-30 else { throw CalcError.mathError("Division by zero") }
         return ComplexNumber(
-            (lhs.re * rhs.re + lhs.im * rhs.im) / denom,
-            (lhs.im * rhs.re - lhs.re * rhs.im) / denom
+            sumClean(lhs.re * rhs.re, lhs.im * rhs.im) / denom,
+            sumClean(lhs.im * rhs.re, -lhs.re * rhs.im) / denom
         )
     }
 
@@ -58,7 +74,7 @@ public struct ComplexNumber: Equatable, Sendable {
 
     public static func exp(_ z: ComplexNumber) -> ComplexNumber {
         let e = Foundation.exp(z.re)
-        return ComplexNumber(e * cos(z.im), e * sin(z.im))
+        return ComplexNumber(e * cosClean(z.im), e * sinClean(z.im))
     }
 
     public static func ln(_ z: ComplexNumber) throws -> ComplexNumber {
@@ -99,6 +115,9 @@ public struct ComplexNumber: Equatable, Sendable {
             return "\(rStr)∠\(aStr)"
         }
         if isReal {
+            if re != 0 && abs(re) < 1e-12 {
+                return mode == .engineering ? NumberFormatterHelper.formatEngineering(re) : NumberFormatterHelper.formatScientific(re, sigDigits: 10)
+            }
             return NumberFormatterHelper.format(re, mode: mode)
         }
         let reZero = abs(re) < 1e-12

@@ -91,7 +91,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run Swift math verification tests
-        run: swift run CasioMathVerify
+        run: |
+          swift run CasioMathVerify
+          swift run CasioStateVerify
       - name: Build & bundle macOS app
         run: |
           chmod +x scripts/bundle_app.sh

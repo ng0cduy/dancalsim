@@ -53,7 +53,7 @@ public enum NumericalSolver {
             exprStr = trimmed
         }
 
-        func eval(_ x: Double) -> Double? {
+        func rawAt(_ x: Double) -> Double? {
             var vars = variables
             vars["x"] = ComplexNumber(x, 0)
             let ctx = EvalContext(angleUnit: angleUnit, complexMode: false, variables: vars)
@@ -61,16 +61,40 @@ public enum NumericalSolver {
             return v
         }
 
+        // Equations built from tiny constants are scaled up so the tolerances below stay meaningful.
+        let size = [-1, 0, 0.5, 1].map { abs(rawAt(initialGuess + $0) ?? 0) }.max() ?? 0
+        let unit = size > 0 ? min(1, size) : 1
+        func eval(_ x: Double) -> Double? { rawAt(x).map { $0 / unit } }
+
         func deriv(_ x: Double) -> Double? {
             let h = max(1e-6, abs(x) * 1e-6)
             guard let fp = eval(x + h), let fm = eval(x - h) else { return nil }
             return (fp - fm) / (2.0 * h)
         }
 
+        // Snaps to a nearby exact value (2, 5/3, ...) and rejects poles and holes such as x = 3 in (x²-9)/(x-3) = 6.
+        func accept(_ found: Double) -> NumericalSolveResult? {
+            var x = found
+            func value(_ r: Rational) -> Double { Double(r.num) / Double(r.den) }
+            if let loose = Rational.approximate(x, maxDenominator: 1000, tolerance: 1e-5), eval(value(loose)) == 0 {
+                x = value(loose)
+            } else if let tight = Rational.approximate(x, maxDenominator: 1000, tolerance: 1e-8) {
+                let s = value(tight)
+                if let fs = eval(s) {
+                    if abs(fs) <= abs(eval(x) ?? .infinity) { x = s }
+                } else {
+                    let d = 1e-6 * max(1, abs(s))
+                    if [s - d, s + d].contains(where: { abs(eval($0) ?? 1) < 1e-3 }) { return nil }
+                }
+            }
+            guard let fx = eval(x), abs(fx) < 1e-7 else { return nil }
+            return NumericalSolveResult(x: x, residual: NumberFormatterHelper.cleanZero(fx * unit))
+        }
+
         // Try Newton-Raphson from initialGuess and a few nearby nudges if derivative is 0 or undefined
         let seeds = [initialGuess, initialGuess + 0.13, initialGuess - 0.17, initialGuess + 1.1, initialGuess - 1.3, 0.5, -0.5]
         for seed in seeds {
-            if let sol = newtonSolve(start: seed, eval: eval, deriv: deriv) {
+            if let sol = newtonSolve(start: seed, eval: eval, deriv: deriv, accept: accept) {
                 return sol
             }
         }
@@ -88,17 +112,8 @@ public enum NumericalSolver {
                 let x = lo + Double(i) * dx
                 let y = eval(x)
                 if let py = prevY, let cy = y {
-                    if abs(cy) < 1e-11 {
-                        return NumericalSolveResult(x: NumberFormatterHelper.cleanZero(x), residual: NumberFormatterHelper.cleanZero(cy))
-                    }
-                    if py * cy < 0 {
-                        if let root = bisect(a: prevX, b: x, fa: py, eval: eval) {
-                            let res = eval(root) ?? 0
-                            if abs(res) < 1e-6 {
-                                return NumericalSolveResult(x: NumberFormatterHelper.cleanZero(root), residual: NumberFormatterHelper.cleanZero(res))
-                            }
-                        }
-                    }
+                    if abs(cy) < 1e-11, let sol = accept(x) { return sol }
+                    if py * cy < 0, let root = bisect(a: prevX, b: x, fa: py, eval: eval), let sol = accept(root) { return sol }
                 }
                 prevX = x
                 prevY = y
@@ -111,14 +126,13 @@ public enum NumericalSolver {
     private static func newtonSolve(
         start: Double,
         eval: (Double) -> Double?,
-        deriv: (Double) -> Double?
+        deriv: (Double) -> Double?,
+        accept: (Double) -> NumericalSolveResult?
     ) -> NumericalSolveResult? {
         var x = start
         for _ in 0..<80 {
             guard let fx = eval(x) else { return nil }
-            if abs(fx) < 1e-11 {
-                return NumericalSolveResult(x: NumberFormatterHelper.cleanZero(x), residual: NumberFormatterHelper.cleanZero(fx))
-            }
+            if abs(fx) < 1e-11 { return accept(x) }
             guard let dfx = deriv(x), abs(dfx) > 1e-14 else { return nil }
             var step = fx / dfx
             if !step.isFinite { return nil }
@@ -137,18 +151,10 @@ public enum NumericalSolver {
                 scale *= 0.5
                 nextX = x - step * scale
             }
-            if abs(nextX - x) < 1e-12 {
-                if let finalF = eval(nextX), abs(finalF) < 1e-7 {
-                    return NumericalSolveResult(x: NumberFormatterHelper.cleanZero(nextX), residual: NumberFormatterHelper.cleanZero(finalF))
-                }
-                return nil
-            }
+            if abs(nextX - x) < 1e-12 { return accept(nextX) }
             x = nextX
         }
-        if let finalF = eval(x), abs(finalF) < 1e-7 {
-            return NumericalSolveResult(x: NumberFormatterHelper.cleanZero(x), residual: NumberFormatterHelper.cleanZero(finalF))
-        }
-        return nil
+        return accept(x)
     }
 
     private static func bisect(a: Double, b: Double, fa: Double, eval: (Double) -> Double?) -> Double? {
@@ -238,7 +244,8 @@ public enum EquationSolver {
 
         if degree == 2 {
             let a = coeffs[0], b = coeffs[1], c = coeffs[2]
-            let disc = b * b - 4.0 * a * c
+            var disc = b * b - 4.0 * a * c
+            if abs(disc) < 4e-15 * b * b { disc = 0 }
             let roots: [ComplexNumber]
             if disc >= 0 {
                 let s = sqrt(disc)
@@ -293,9 +300,11 @@ public enum EquationSolver {
             if maxDelta < 1e-13 { break }
         }
 
+        mergeRepeatedRoots(monic, &roots)
+
         // Clean near-real roots and sort (reals descending first, then complex conjugates)
         let cleaned = roots.map { r -> ComplexNumber in
-            abs(r.im) < 1e-9 ? ComplexNumber(r.re, 0) : r
+            ComplexNumber(NumberFormatterHelper.cleanZero(r.re), abs(r.im) < 1e-9 ? 0 : r.im)
         }.sorted { a, b in
             if a.isReal != b.isReal { return a.isReal }
             if abs(a.re - b.re) > 1e-7 { return a.re > b.re }
@@ -303,6 +312,38 @@ public enum EquationSolver {
         }
 
         return PolynomialSolution(roots: cleaned, vertex: nil)
+    }
+
+    /// Iteration only finds an m-fold root to about 16/m digits. It is a simple root of the (m-1)th
+    /// derivative, so refine it there, and merge only if the polynomial really vanishes m times.
+    private static func mergeRepeatedRoots(_ monic: [Double], _ roots: inout [ComplexNumber]) {
+        func value(_ p: [Double], _ z: ComplexNumber) -> ComplexNumber {
+            p.reduce(.zero) { $0 * z + ComplexNumber($1) }
+        }
+        var ders = [monic]
+        while let p = ders.last, p.count > 1 {
+            ders.append(p.dropLast().enumerated().map { $1 * Double(p.count - 1 - $0) })
+        }
+        var left = Set(roots.indices)
+        for i in roots.indices where left.contains(i) {
+            func dist(_ j: Int) -> Double { (roots[j] - roots[i]).magnitude }
+            let near = left.filter { dist($0) < 1e-2 * max(1, roots[i].magnitude) }.sorted { dist($0) < dist($1) }
+            for m in stride(from: near.count, through: 2, by: -1) {
+                let group = near.prefix(m)
+                let sum = group.reduce(ComplexNumber.zero) { $0 + roots[$1] }
+                var z = ComplexNumber(sum.re / Double(m), sum.im / Double(m))
+                for _ in 0..<30 {
+                    guard let step = try? value(ders[m - 1], z) / value(ders[m], z) else { break }
+                    z = z - step
+                }
+                let vanishes = ders.prefix(m).allSatisfy { p in
+                    value(p, z).magnitude <= 1e-12 * p.reduce(0) { $0 * z.magnitude + abs($1) }
+                }
+                guard vanishes else { continue }
+                for j in group { roots[j] = z; left.remove(j) }
+                break
+            }
+        }
     }
 }
 
@@ -495,8 +536,9 @@ public enum TableGenerator {
     ) throws -> [TableRow] {
         guard step > 0 else { throw CalcError.mathError("Step must be > 0") }
         guard end >= start else { throw CalcError.mathError("End must be ≥ Start") }
-        let count = Int(floor((end - start) / step)) + 1
-        guard count <= 200 else { throw CalcError.mathError("Too many table rows (max 200)") }
+        let steps = floor((end - start) / step)
+        guard steps < 200 else { throw CalcError.mathError("Too many table rows (max 200)") }
+        let count = Int(steps) + 1
 
         var rows: [TableRow] = []
         for i in 0..<count {

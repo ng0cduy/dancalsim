@@ -43,7 +43,9 @@ struct LCDScreenView: View {
                     tableView
                 case .baseN:
                     baseNView
-                case .vector, .ineq, .limit, .stat, .verify, .constMenu, .convMenu, .varsMenu:
+                case .elements, .constMenu, .convMenu:
+                    LookupHostView(state: state, lcdInk: lcdInk, lcdMutedInk: lcdMutedInk)
+                case .vector, .ineq, .limit, .stat, .verify, .varsMenu:
                     VinacalModeHostView(state: state, lcdInk: lcdInk, lcdMutedInk: lcdMutedInk)
                 case .distribution, .ratio, .mathBox, .spreadsheet, .tvm:
                     AdvancedModesHostView(state: state, lcdInk: lcdInk, lcdMutedInk: lcdMutedInk)
@@ -78,6 +80,9 @@ struct LCDScreenView: View {
             if state.isHyp {
                 badge("HYP", inverted: true)
             }
+            if state.isIns {
+                badge("INS", inverted: true)
+            }
 
             badge(state.angleUnit.rawValue, inverted: true)
                 .onTapGesture { state.cycleAngleUnit() }
@@ -88,13 +93,13 @@ struct LCDScreenView: View {
             } else if state.mode == .baseN {
                 badge(state.currentBase.rawValue, inverted: true)
             } else {
-                badge(state.displayFormat == .standard ? "MATH" : state.displayFormat.rawValue, inverted: false)
+                badge(state.displayFormat == .standard ? "MATH" : state.t(state.displayFormat.rawValue), inverted: false)
                     .onTapGesture { state.cycleFormat() }
             }
 
             Spacer()
 
-            Text(state.mode.rawValue)
+            Text(state.t(state.mode.rawValue))
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdInk)
         }
@@ -133,13 +138,13 @@ struct LCDScreenView: View {
                         VStack(spacing: 2) {
                             Image(systemName: app.symbolName)
                                 .font(.system(size: 13, weight: .semibold))
-                            Text(app.title)
+                            Text(state.t(app.title))
                                 .font(.system(size: 8.5, weight: .bold, design: .rounded))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                         .background(selected ? lcdInk : lcdInk.opacity(0.07))
                         .foregroundStyle(selected ? lcdBg : lcdInk)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
@@ -157,11 +162,11 @@ struct LCDScreenView: View {
         let isSolve = state.solvePromptActive
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(isSolve ? "SHIFT SOLVE (Newton-Raphson)" : "CALC — Substitute X")
+                Text(state.t(isSolve ? "SHIFT SOLVE" : "CALC X"))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                 Spacer()
-                Button("Close") {
+                Button(state.t("Close")) {
                     state.solvePromptActive = false
                     state.calcPromptActive = false
                 }
@@ -170,7 +175,7 @@ struct LCDScreenView: View {
             }
 
             HStack(spacing: 4) {
-                Text(isSolve ? "Eq:" : "Expr:")
+                Text(state.t(isSolve ? "Eq:" : "Expr:"))
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                 TextField(isSolve ? "2^x + x = 10" : "x^2 + 3x - 1", text: $state.solveEquation)
@@ -186,7 +191,7 @@ struct LCDScreenView: View {
             }
 
             HStack(spacing: 6) {
-                Text(isSolve ? "Solve for X (init):" : "X =")
+                Text(state.t(isSolve ? "Init X:" : "X ="))
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
                 TextField("0", text: $state.solveInitialGuess)
@@ -204,7 +209,7 @@ struct LCDScreenView: View {
 
                 Spacer()
 
-                Button(isSolve ? "SOLVE (=)" : "CALC (=)") {
+                Button(state.t(isSolve ? "SOLVE (=)" : "CALC (=)")) {
                     if isSolve { state.runShiftSolve() } else { state.runCalcSubstitute() }
                 }
                 .buttonStyle(.borderedProminent)
@@ -215,13 +220,13 @@ struct LCDScreenView: View {
             Divider().background(lcdInk.opacity(0.2))
 
             if let err = state.solveError {
-                Text(err)
+                Text(state.t(err))
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
             } else if !state.solveResultX.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(isSolve ? "X =" : "Result =")
+                        Text(isSolve ? "X =" : "\(state.t("Result")) =")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(lcdMutedInk)
                         Spacer()
@@ -243,7 +248,7 @@ struct LCDScreenView: View {
                     }
                 }
             } else {
-                Text(isSolve ? "Enter initial X and press = to solve" : "Enter X value and press = to evaluate")
+                Text(state.t(isSolve ? "Enter initial X and press = to solve" : "Enter X value and press = to evaluate"))
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
             }
@@ -256,9 +261,9 @@ struct LCDScreenView: View {
     private var calculateView: some View {
         VStack(alignment: .leading, spacing: 4) {
             // Compact recent history (last 2 entries)
-            if !state.history.isEmpty {
+            if !state.history.allSatisfy(\.cleared) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(state.history.suffix(2)) { item in
+                    ForEach(state.history.filter { !$0.cleared }.suffix(2)) { item in
                         HStack {
                             MathRowView(row: item.nodes, size: 10.5, ink: lcdMutedInk)
                             Spacer()
@@ -288,7 +293,7 @@ struct LCDScreenView: View {
             // Output / Error line (right-aligned like ClassWiz)
             HStack {
                 if let err = state.errorMessage {
-                    Text(err)
+                    Text(state.t(err))
                         .font(.system(size: 14, weight: .bold, design: .monospaced))
                         .foregroundStyle(lcdInk)
                         .padding(.horizontal, 6)
@@ -337,7 +342,7 @@ struct LCDScreenView: View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("", selection: $state.eqSubMode) {
                 ForEach(EquationSubMode.allCases) { sub in
-                    Text(sub.rawValue).tag(sub)
+                    Text(state.t(sub.rawValue)).tag(sub)
                 }
             }
             .pickerStyle(.segmented)
@@ -407,7 +412,7 @@ struct LCDScreenView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(state.eqResultLines, id: \.self) { line in
-                                Text(line)
+                                Text(state.t(line))
                                     .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(lcdInk)
                                     .textSelection(.enabled)
@@ -415,12 +420,12 @@ struct LCDScreenView: View {
                         }
                         Spacer()
                         VStack(spacing: 4) {
-                            Button("Solve") { state.solveCurrentEquation() }
+                            Button(state.t("Solve")) { state.solveCurrentEquation() }
                                 .buttonStyle(.borderedProminent)
                                 .tint(lcdInk)
                                 .controlSize(.mini)
                             if !state.eqLastNumericRoots.isEmpty {
-                                Button("STO A..D") { state.saveEquationRootsToVars() }
+                                Button(state.t("STO A..D")) { state.saveEquationRootsToVars() }
                                     .buttonStyle(.bordered)
                                     .controlSize(.mini)
                             }
@@ -456,7 +461,7 @@ struct LCDScreenView: View {
                 .controlSize(.mini)
 
                 Spacer()
-                Button("Calc") { state.computeMatrix() }
+                Button(state.t("Calc")) { state.computeMatrix() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -474,7 +479,7 @@ struct LCDScreenView: View {
                     }
                     Divider().background(lcdInk.opacity(0.2))
                     ForEach(state.matResultLines, id: \.self) { line in
-                        Text(line)
+                        Text(state.t(line))
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(lcdInk)
                             .textSelection(.enabled)
@@ -523,20 +528,20 @@ struct LCDScreenView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                     .onSubmit { state.generateTable() }
 
-                Button("Run") { state.generateTable() }
+                Button(state.t("Run")) { state.generateTable() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
             }
 
             HStack(spacing: 4) {
-                miniField("Start", text: $state.tableStart)
-                miniField("End", text: $state.tableEnd)
-                miniField("Step", text: $state.tableStep)
+                miniField(state.t("Start"), text: $state.tableStart)
+                miniField(state.t("End"), text: $state.tableEnd)
+                miniField(state.t("Step"), text: $state.tableStep)
             }
 
             if let err = state.tableError {
-                Text(err)
+                Text(state.t(err))
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
             } else {
@@ -639,17 +644,17 @@ struct LCDScreenView: View {
 
     private var settingsView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Calc Settings")
+            Text(state.t("Calc Settings"))
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdInk)
 
             HStack {
-                Text("Angle Unit")
+                Text(state.t("Angle Unit"))
                     .font(.system(size: 11, design: .monospaced))
                 Spacer()
                 Picker("", selection: $state.angleUnit) {
                     ForEach(AngleUnit.allCases, id: \.self) { u in
-                        Text(u.label).tag(u)
+                        Text(state.t(u.label)).tag(u)
                     }
                 }
                 .labelsHidden()
@@ -657,12 +662,12 @@ struct LCDScreenView: View {
             }
 
             HStack {
-                Text("Number Format")
+                Text(state.t("Number Format"))
                     .font(.system(size: 11, design: .monospaced))
                 Spacer()
                 Picker("", selection: $state.displayFormat) {
                     ForEach(ResultDisplayFormat.allCases, id: \.self) { f in
-                        Text(f.rawValue).tag(f)
+                        Text(state.t(f.rawValue)).tag(f)
                     }
                 }
                 .labelsHidden()
@@ -670,12 +675,12 @@ struct LCDScreenView: View {
             }
 
             HStack {
-                Text("Theme")
+                Text(state.t("Theme"))
                     .font(.system(size: 11, design: .monospaced))
                 Spacer()
                 Picker("", selection: $state.theme) {
                     ForEach(CalculatorTheme.allCases) { t in
-                        Text(t.rawValue).tag(t)
+                        Text(state.t(t.rawValue)).tag(t)
                     }
                 }
                 .labelsHidden()
@@ -684,21 +689,21 @@ struct LCDScreenView: View {
 
             if state.theme == .custom {
                 HStack(spacing: 8) {
-                    ColorPicker("Body", selection: $state.customBodyColor, supportsOpacity: false)
-                    ColorPicker("Keys", selection: $state.customKeyColor, supportsOpacity: false)
+                    ColorPicker(state.t("Body"), selection: $state.customBodyColor, supportsOpacity: false)
+                    ColorPicker(state.t("Keys"), selection: $state.customKeyColor, supportsOpacity: false)
                     ColorPicker("DEL/AC", selection: $state.customAccentColor, supportsOpacity: false)
                 }
                 .font(.system(size: 10, design: .monospaced))
-                Toggle("Light Body Text", isOn: $state.customIsLight)
+                Toggle(state.t("Light Body Text"), isOn: $state.customIsLight)
                     .font(.system(size: 10, design: .monospaced))
                     .controlSize(.mini)
             }
 
-            Toggle("High Contrast LCD", isOn: $state.highContrastLCD)
+            Toggle(state.t("High Contrast LCD"), isOn: $state.highContrastLCD)
                 .font(.system(size: 11, design: .monospaced))
                 .controlSize(.mini)
 
-            Toggle("Always on Top", isOn: $state.alwaysOnTop)
+            Toggle(state.t("Always on Top"), isOn: $state.alwaysOnTop)
                 .font(.system(size: 11, design: .monospaced))
                 .controlSize(.mini)
         }
@@ -708,22 +713,21 @@ struct LCDScreenView: View {
 
     private var catalogView: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("CATALOG — Click to Insert")
+            Text(state.t("CATALOG — Tap to Insert"))
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdMutedInk)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 3) {
                     ForEach(state.catalogItems, id: \.label) { item in
                         Button {
-                            state.mode = state.previousMode == .home ? .calculate : state.previousMode
-                            state.insert(item.insert)
+                            state.insertLookup(item.insert)
                         } label: {
                             HStack {
                                 Text(item.label)
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .foregroundStyle(lcdInk)
                                 Spacer()
-                                Text(item.desc)
+                                Text(state.t(item.desc))
                                     .font(.system(size: 9.5, design: .monospaced))
                                     .foregroundStyle(lcdMutedInk)
                             }

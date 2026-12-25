@@ -24,7 +24,7 @@ struct AdvancedModesHostView: View {
             HStack {
                 Picker("Dist", selection: $state.distType) {
                     ForEach(DistributionType.allCases) { d in
-                        Text(d.rawValue).tag(d)
+                        Text(state.t(d.rawValue)).tag(d)
                     }
                 }
                 .labelsHidden()
@@ -32,7 +32,7 @@ struct AdvancedModesHostView: View {
                 .onChange(of: state.distType) { _, _ in state.computeDistribution() }
 
                 Spacer()
-                Button("Calc") { state.computeDistribution() }
+                Button(state.t("Calc")) { state.computeDistribution() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -45,12 +45,12 @@ struct AdvancedModesHostView: View {
                     paramBox("μ", text: $state.distP3)
                     paramBox("σ", text: $state.distP4)
                 case .normalCD:
-                    paramBox("Lo", text: $state.distP1)
-                    paramBox("Hi", text: $state.distP2)
+                    paramBox(state.t("Lo"), text: $state.distP1)
+                    paramBox(state.t("Hi"), text: $state.distP2)
                     paramBox("μ", text: $state.distP3)
                     paramBox("σ", text: $state.distP4)
                 case .invNorm:
-                    paramBox("Area", text: $state.distP1)
+                    paramBox(state.t("Area"), text: $state.distP1)
                     paramBox("μ", text: $state.distP3)
                     paramBox("σ", text: $state.distP4)
                 case .binomialPD, .binomialCD:
@@ -69,7 +69,7 @@ struct AdvancedModesHostView: View {
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                 Spacer()
-                Text(state.distResult)
+                Text(state.t(state.distResult))
                     .font(.system(size: 17, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
                     .textSelection(.enabled)
@@ -123,12 +123,12 @@ struct AdvancedModesHostView: View {
 
             Divider().background(lcdInk.opacity(0.2))
             HStack {
-                Text(state.ratioResult)
+                Text(state.t(state.ratioResult))
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
                     .textSelection(.enabled)
                 Spacer()
-                Button("Solve") { state.computeRatio() }
+                Button(state.t("Solve")) { state.computeRatio() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -157,8 +157,8 @@ struct AdvancedModesHostView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Picker("Sim", selection: $state.mathBoxIsDice) {
-                    Text("Dice").tag(true)
-                    Text("Coin").tag(false)
+                    Text(state.t("Dice")).tag(true)
+                    Text(state.t("Coin")).tag(false)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
@@ -184,21 +184,21 @@ struct AdvancedModesHostView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3))
 
                 Spacer()
-                Button("Roll") { state.runMathBox() }
+                Button(state.t("Roll")) { state.runMathBox() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
             }
 
             if let sum = state.mathBoxSummary {
-                Text("Last: \(sum.lastSample)  (\(sum.trials) trials)")
+                Text("\(state.t("Last:")) \(words(sum.lastSample))  (\(sum.trials) \(state.t("trials")))")
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                 ScrollView {
                     VStack(spacing: 2) {
                         ForEach(sum.counts, id: \.label) { item in
                             HStack(spacing: 4) {
-                                Text(item.label)
+                                Text(words(item.label))
                                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .frame(width: 56, alignment: .leading)
                                 GeometryReader { g in
@@ -221,17 +221,22 @@ struct AdvancedModesHostView: View {
         .padding(7)
     }
 
+    /// "3 Heads", "H T H": numbers and words mixed
+    private func words(_ s: String) -> String {
+        s.split(separator: " ").map { state.t(String($0)) }.joined(separator: " ")
+    }
+
     // MARK: - SPREADSHEET (fx-880BTG Mini Sheet A1..C6)
 
     private var spreadsheetView: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("SHEET (use =A1+B1, =SUM(A1:A3), =MEAN(...))")
+                Text(state.t("SHEET (use =A1+B1, =SUM(A1:A3), =MEAN(...))"))
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                     .lineLimit(1)
                 Spacer()
-                Button("Eval") { state.recalcSheet() }
+                Button(state.t("Eval")) { state.recalcSheet() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -287,17 +292,17 @@ struct AdvancedModesHostView: View {
     private var tvmView: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("TVM Solve:")
+                Text(state.t("TVM Solve:"))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                 Picker("Target", selection: $state.tvmTarget) {
                     ForEach(TVMTarget.allCases) { t in
-                        Text(t.rawValue).tag(t)
+                        Text(state.t(t.rawValue)).tag(t)
                     }
                 }
                 .labelsHidden()
                 .controlSize(.mini)
                 Spacer()
-                Button("Solve") { state.computeTVM() }
+                Button(state.t("Solve")) { state.computeTVM() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -315,7 +320,7 @@ struct AdvancedModesHostView: View {
             }
 
             Divider().background(lcdInk.opacity(0.2))
-            Text(state.tvmResult.isEmpty ? "Enter 4 values & press Solve" : state.tvmResult)
+            Text(state.t(state.tvmResult.isEmpty ? "Enter 4 values & press Solve" : state.tvmResult))
                 .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdInk)
                 .textSelection(.enabled)
