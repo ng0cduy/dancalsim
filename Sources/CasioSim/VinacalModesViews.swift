@@ -13,8 +13,6 @@ struct VinacalModeHostView: View {
         case .limit: limitView
         case .stat: statView
         case .verify: verifyView
-        case .constMenu: constMenuView
-        case .convMenu: convMenuView
         case .varsMenu: varsMenuView
         default: EmptyView()
         }
@@ -43,7 +41,7 @@ struct VinacalModeHostView: View {
                 .controlSize(.mini)
 
                 Spacer()
-                Button("Calc") { state.computeVector() }
+                Button(state.t("Calc")) { state.computeVector() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -83,7 +81,7 @@ struct VinacalModeHostView: View {
             }
 
             Divider().background(lcdInk.opacity(0.2))
-            Text(state.vecResult.isEmpty ? "Press Calc" : state.vecResult)
+            Text(state.t(state.vecResult.isEmpty ? "Press Calc" : state.vecResult))
                 .font(.system(size: 13, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdInk)
                 .textSelection(.enabled)
@@ -137,12 +135,12 @@ struct VinacalModeHostView: View {
 
             Divider().background(lcdInk.opacity(0.2))
             HStack {
-                Text(state.ineqResult)
+                Text(state.t(state.ineqResult))
                     .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
                     .textSelection(.enabled)
                 Spacer()
-                Button("Solve") { state.solveInequality() }
+                Button(state.t("Solve")) { state.solveInequality() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -193,7 +191,7 @@ struct VinacalModeHostView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .onSubmit { state.computeLimit() }
 
-                Button("Calc") { state.computeLimit() }
+                Button(state.t("Calc")) { state.computeLimit() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -201,11 +199,11 @@ struct VinacalModeHostView: View {
 
             Divider().background(lcdInk.opacity(0.2))
             HStack {
-                Text("Limit =")
+                Text(state.t("Limit ="))
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdMutedInk)
                 Spacer()
-                Text(state.limitResult)
+                Text(state.t(state.limitResult))
                     .font(.system(size: 18, weight: .bold, design: .monospaced))
                     .foregroundStyle(lcdInk)
                     .textSelection(.enabled)
@@ -220,15 +218,15 @@ struct VinacalModeHostView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Picker("Stat", selection: $state.statIs2Var) {
-                    Text("1-Var").tag(false)
-                    Text("A+BX Reg").tag(true)
+                    Text(state.t("1-Var")).tag(false)
+                    Text(state.t("A+BX Reg")).tag(true)
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
                 .controlSize(.mini)
                 .onChange(of: state.statIs2Var) { _, _ in state.computeStats() }
 
-                Button("Calc") { state.computeStats() }
+                Button(state.t("Calc")) { state.computeStats() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
@@ -261,7 +259,7 @@ struct VinacalModeHostView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(state.statResultLines, id: \.self) { line in
-                        Text(line)
+                        Text(state.t(line))
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(lcdInk)
                             .textSelection(.enabled)
@@ -276,7 +274,7 @@ struct VinacalModeHostView: View {
 
     private var verifyView: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("VERIFY — Check TRUE / FALSE")
+            Text(state.t("VERIFY — Check TRUE / FALSE"))
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdMutedInk)
 
@@ -308,106 +306,14 @@ struct VinacalModeHostView: View {
             }
 
             HStack {
-                Text(state.verifyResult)
+                Text(state.t(state.verifyResult))
                     .font(.system(size: 18, weight: .black, design: .monospaced))
                     .foregroundStyle(lcdInk)
                 Spacer()
-                Button("Verify (=)") { state.computeVerify() }
+                Button(state.t("Verify (=)")) { state.computeVerify() }
                     .buttonStyle(.borderedProminent)
                     .tint(lcdInk)
                     .controlSize(.mini)
-            }
-        }
-        .padding(7)
-    }
-
-    // MARK: - CONST (SHIFT 7 — Scientific Constants)
-
-    private var constMenuView: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("CONST (SHIFT 7) — Click to Insert")
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                .foregroundStyle(lcdMutedInk)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    ForEach(VinacalCatalogData.constants) { c in
-                        Button {
-                            state.mode = .calculate
-                            state.insert(c.value)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text("\(c.code):\(c.symbol)")
-                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(lcdInk)
-                                    .frame(width: 46, alignment: .leading)
-                                Text(c.name)
-                                    .font(.system(size: 9.5, design: .monospaced))
-                                    .foregroundStyle(lcdMutedInk)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(c.unit)
-                                    .font(.system(size: 9, design: .monospaced))
-                                    .foregroundStyle(lcdMutedInk)
-                            }
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2.5)
-                            .background(lcdInk.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .padding(7)
-    }
-
-    // MARK: - CONV (SHIFT 8 — Unit Conversions)
-
-    private var convMenuView: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Text("CONV:")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                TextField("100", text: $state.convInputValue)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .frame(width: 65)
-                    .padding(2.5)
-                    .background(Color.white.opacity(0.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                Spacer()
-                if !state.convResultText.isEmpty {
-                    Text(state.convResultText)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(lcdInk)
-                        .lineLimit(1)
-                }
-            }
-
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                    ForEach(VinacalCatalogData.conversions) { item in
-                        Button {
-                            if let v = try? state.engine.evaluateReal(state.convInputValue) {
-                                let out = item.convert(v)
-                                state.convResultText = NumberFormatterHelper.formatDecimal(out, maxDigits: 8)
-                                state.lastResult = ComplexNumber(out, 0)
-                                state.variables["Ans"] = ComplexNumber(out, 0)
-                            }
-                        } label: {
-                            Text("\(item.code): \(item.label)")
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(lcdInk)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 3)
-                                .background(lcdInk.opacity(0.07))
-                                .clipShape(RoundedRectangle(cornerRadius: 3))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
             }
         }
         .padding(7)
@@ -418,7 +324,7 @@ struct VinacalModeHostView: View {
     private var varsMenuView: some View {
         let names = ["A", "B", "C", "D", "E", "F", "M", "x", "y", "z"]
         return VStack(alignment: .leading, spacing: 4) {
-            Text("MEMORY (STO / RCL) — Tap STO or RCL")
+            Text(state.t("MEMORY (STO / RCL)"))
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(lcdMutedInk)
             ScrollView {
@@ -432,16 +338,15 @@ struct VinacalModeHostView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                             Spacer(minLength: 2)
-                            Button("STO") {
+                            Button(state.t("STO")) {
                                 state.storeCurrentValue(to: name)
                             }
                             .font(.system(size: 8.5, weight: .bold))
                             .buttonStyle(.bordered)
                             .controlSize(.mini)
 
-                            Button("RCL") {
-                                state.mode = .calculate
-                                state.insert(name)
+                            Button(state.t("RCL")) {
+                                state.insertLookup(name)
                             }
                             .font(.system(size: 8.5, weight: .bold))
                             .buttonStyle(.borderedProminent)

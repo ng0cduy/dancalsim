@@ -25,6 +25,12 @@ let package = Package(
             name: "CasioMathVerify",
             dependencies: ["CasioMathCore"],
             path: "Sources/CasioMathVerify"
+        ),
+        // Presses keys on the real CalculatorState, which it shares with the app through symlinks
+        .executableTarget(
+            name: "CasioStateVerify",
+            dependencies: ["CasioMathCore"],
+            path: "Sources/CasioStateVerify"
         )
     ]
 )

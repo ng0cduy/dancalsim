@@ -223,7 +223,7 @@ public enum LimitSolver {
         func atInfinity(sign: Double) -> String {
             let xs = [1e3, 1e4, 1e5, 1e6, 1e7].map { $0 * sign }
             let vals = xs.compactMap { f($0) }
-            guard vals.count >= 3 else { return "Undefined / DNE" }
+            guard vals.count >= 3 else { return "Does Not Exist" }
             let last = vals[vals.count - 1]
             let prev = vals[vals.count - 2]
             if abs(last) > 1e7 && abs(last) > abs(prev) * 2.0 {
@@ -436,61 +436,4 @@ public enum VerifyEngine {
         case .le: return a <= b + eps
         }
     }
-}
-
-// MARK: - 7. Scientific Constants (SHIFT 7 — CONST) & Unit Conversions (SHIFT 8 — CONV)
-
-public struct ScientificConstant: Identifiable, Sendable {
-    public let id: String
-    public let code: String
-    public let symbol: String
-    public let name: String
-    public let value: String
-    public let unit: String
-}
-
-public struct UnitConversionItem: Identifiable, Sendable {
-    public let id: String
-    public let code: String
-    public let label: String
-    public let convert: @Sendable (Double) -> Double
-}
-
-public enum VinacalCatalogData {
-    public static let constants: [ScientificConstant] = [
-        .init(id: "01", code: "01", symbol: "mₚ", name: "Proton mass", value: "1.67262192369E-27", unit: "kg"),
-        .init(id: "02", code: "02", symbol: "mₙ", name: "Neutron mass", value: "1.67492749804E-27", unit: "kg"),
-        .init(id: "03", code: "03", symbol: "mₑ", name: "Electron mass", value: "9.1093837015E-31", unit: "kg"),
-        .init(id: "06", code: "06", symbol: "h", name: "Planck constant", value: "6.62607015E-34", unit: "J·s"),
-        .init(id: "07", code: "07", symbol: "ℏ", name: "Reduced Planck", value: "1.054571817E-34", unit: "J·s"),
-        .init(id: "23", code: "23", symbol: "e", name: "Elementary charge", value: "1.602176634E-19", unit: "C"),
-        .init(id: "24", code: "24", symbol: "Nₐ", name: "Avogadro constant", value: "6.02214076E23", unit: "mol⁻¹"),
-        .init(id: "25", code: "25", symbol: "k", name: "Boltzmann constant", value: "1.380649E-23", unit: "J/K"),
-        .init(id: "27", code: "27", symbol: "R", name: "Molar gas constant", value: "8.314462618", unit: "J/(mol·K)"),
-        .init(id: "28", code: "28", symbol: "c₀", name: "Speed of light", value: "299792458", unit: "m/s"),
-        .init(id: "32", code: "32", symbol: "ε₀", name: "Vacuum permittivity", value: "8.8541878128E-12", unit: "F/m"),
-        .init(id: "33", code: "33", symbol: "μ₀", name: "Vacuum permeability", value: "1.25663706212E-6", unit: "N/A²"),
-        .init(id: "35", code: "35", symbol: "g", name: "Standard gravity", value: "9.80665", unit: "m/s²"),
-        .init(id: "39", code: "39", symbol: "G", name: "Gravitational const", value: "6.67430E-11", unit: "m³/(kg·s²)"),
-        .init(id: "40", code: "40", symbol: "atm", name: "Standard atmosphere", value: "101325", unit: "Pa")
-    ]
-
-    public static let conversions: [UnitConversionItem] = [
-        .init(id: "01", code: "01", label: "in → cm") { $0 * 2.54 },
-        .init(id: "02", code: "02", label: "cm → in") { $0 / 2.54 },
-        .init(id: "03", code: "03", label: "ft → m") { $0 * 0.3048 },
-        .init(id: "04", code: "04", label: "m → ft") { $0 / 0.3048 },
-        .init(id: "07", code: "07", label: "mile → km") { $0 * 1.609344 },
-        .init(id: "08", code: "08", label: "km → mile") { $0 / 1.609344 },
-        .init(id: "19", code: "19", label: "km/h → m/s") { $0 / 3.6 },
-        .init(id: "20", code: "20", label: "m/s → km/h") { $0 * 3.6 },
-        .init(id: "23", code: "23", label: "lb → kg") { $0 * 0.45359237 },
-        .init(id: "24", code: "24", label: "kg → lb") { $0 / 0.45359237 },
-        .init(id: "25", code: "25", label: "atm → Pa") { $0 * 101325.0 },
-        .init(id: "26", code: "26", label: "Pa → atm") { $0 / 101325.0 },
-        .init(id: "37", code: "37", label: "°F → °C") { ($0 - 32.0) * 5.0 / 9.0 },
-        .init(id: "38", code: "38", label: "°C → °F") { $0 * 9.0 / 5.0 + 32.0 },
-        .init(id: "39", code: "39", label: "J → cal") { $0 / 4.184 },
-        .init(id: "40", code: "40", label: "cal → J") { $0 * 4.184 }
-    ]
 }

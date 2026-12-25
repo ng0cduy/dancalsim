@@ -30,7 +30,7 @@ struct GraphView: View {
                 HStack(spacing: 5) {
                     Picker("Mode", selection: $state.graphPlotMode) {
                         ForEach(GraphPlotMode.allCases) { m in
-                            Text(m.rawValue).tag(m)
+                            Text(state.t(m.rawValue)).tag(m)
                         }
                     }
                     .labelsHidden()
@@ -42,7 +42,7 @@ struct GraphView: View {
                         .controlSize(.mini)
                         .toggleStyle(.button)
 
-                    Button("Plot") { state.graphShowEditor = false }
+                    Button(state.t("Plot")) { state.graphShowEditor = false }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.mini)
                 }
@@ -75,9 +75,9 @@ struct GraphView: View {
 
                     // TI-84 Draw Tangent, Shade Integral, G-T Split options
                     HStack(spacing: 6) {
-                        Toggle("Tangent", isOn: $state.graphShowTangent)
-                        Toggle("Shade ∫", isOn: $state.graphShowShade)
-                        Toggle("G-T Split", isOn: $state.graphSplitTable)
+                        Toggle(state.t("Tangent"), isOn: $state.graphShowTangent)
+                        Toggle(state.t("Shade ∫"), isOn: $state.graphShowShade)
+                        Toggle(state.t("G-T Split"), isOn: $state.graphSplitTable)
                     }
                     .toggleStyle(.button)
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -85,12 +85,12 @@ struct GraphView: View {
 
                     if state.graphShowShade {
                         HStack(spacing: 4) {
-                            Text("∫ from").font(.system(size: 9, design: .monospaced))
+                            Text(state.t("∫ from")).font(.system(size: 9, design: .monospaced))
                             TextField("0", text: $state.graphShadeA)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .frame(width: 48).padding(2).background(Color.white.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: 3))
-                            Text("to").font(.system(size: 9, design: .monospaced))
+                            Text(state.t("to")).font(.system(size: 9, design: .monospaced))
                             TextField("3.14", text: $state.graphShadeB)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -127,15 +127,15 @@ struct GraphView: View {
                     HStack(spacing: 5) {
                         Text("θ ∈ [0,").font(.system(size: 9.5, design: .monospaced))
                         TextField("2pi", text: $state.polarTMax).textFieldStyle(.plain).frame(width: 55).padding(2).background(Color.white.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: 3))
-                        Text("]  (use t for θ)").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                        Text("]  \(state.t("(use t for θ)"))").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
                     }
                 }
 
                 HStack(spacing: 5) {
-                    Button("Zoom Std") { state.graphZoomStandard(); state.graphShowEditor = false }
-                    Button("Zoom Trig") { state.graphZoomTrig(); state.graphShowEditor = false }
+                    Button(state.t("Zoom Std")) { state.graphZoomStandard(); state.graphShowEditor = false }
+                    Button(state.t("Zoom Trig")) { state.graphZoomTrig(); state.graphShowEditor = false }
                     Spacer()
-                    Toggle("Zeros/Int", isOn: $state.graphShowFeatures)
+                    Toggle(state.t("Zeros/Int"), isOn: $state.graphShowFeatures)
                         .toggleStyle(.button)
                         .font(.system(size: 9, design: .monospaced))
                 }
@@ -347,7 +347,7 @@ struct GraphView: View {
                             }
                         }
                     } else if state.graphPlotMode == .parametric {
-                        Text("Param: (\(state.paramXExpr), \(state.paramYExpr))")
+                        Text("\(state.t("Param")): (\(state.paramXExpr), \(state.paramYExpr))")
                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
@@ -355,7 +355,7 @@ struct GraphView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3))
                             .lineLimit(1)
                     } else {
-                        Text("Polar: r=\(state.polarRExpr)")
+                        Text("\(state.t("Polar")): r=\(state.polarRExpr)")
                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
@@ -390,9 +390,9 @@ struct GraphView: View {
                     let fn = activeFuncs[idx]
                     let ty = GraphEngine.evaluateAt(expression: fn.expression, x: state.graphTraceX, angleUnit: angleUnit, engine: state.engine)
                     HStack(spacing: 6) {
-                        Text("TRACE \(fn.name)").font(.system(size: 9, weight: .black, design: .monospaced)).foregroundStyle(fn.swiftUIColor)
+                        Text("\(state.t("TRACE")) \(fn.name)").font(.system(size: 9, weight: .black, design: .monospaced)).foregroundStyle(fn.swiftUIColor)
                         Text("X=\(NumberFormatterHelper.formatDecimal(state.graphTraceX, maxDigits: 5))")
-                        Text("Y=\(ty.map { NumberFormatterHelper.formatDecimal($0, maxDigits: 5) } ?? "undef")")
+                        Text("Y=\(ty.map { NumberFormatterHelper.formatDecimal($0, maxDigits: 5) } ?? state.t("undef"))")
                         if state.graphShowTangent, let t = GraphEngine.tangentAt(expression: fn.expression, x0: state.graphTraceX, angleUnit: angleUnit, engine: state.engine) {
                             Text("m=\(NumberFormatterHelper.formatDecimal(t.slope, maxDigits: 4))")
                                 .foregroundStyle(.orange)
@@ -405,14 +405,14 @@ struct GraphView: View {
                     .background(Color.white.opacity(0.88))
                 } else if let firstFeature = features.first {
                     HStack(spacing: 6) {
-                        Text("\(firstFeature.kind.rawValue): \(firstFeature.label)")
+                        Text("\(state.t(firstFeature.kind.rawValue)): \(firstFeature.label)")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color(red: 0.15, green: 0.2, blue: 0.25))
                         if features.count > 1 {
                             Text("+\(features.count - 1)").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text("Drag: Pan").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(state.t("Drag: Pan")).font(.system(size: 8.5, design: .monospaced)).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 2.5)
                     .background(Color.white.opacity(0.78))

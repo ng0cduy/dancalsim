@@ -1,0 +1,414 @@
+# Before: old Swift engine, same cases
+  [FAIL] 999999999999+1  (got 318309886183π, want 1×10^12)
+  [FAIL] 6.62607015E-34×299792458  (got 0, want 1.986445857×10^-25)
+  [FAIL] 1.602176634E-19  (got 0, want 1.602176634×10^-19)
+  [FAIL] 1E-12  (got 0, want 1×10^-12)
+  [FAIL] 1÷1E-20  (got Math ERROR, want 1×10^20)
+  [FAIL] √(2)²-2  (got Syntax ERROR, want 0)
+  [FAIL] 1÷2π  (got π/2, want 0.1591549431)
+  [FAIL] 6÷2(1+2)  (got 9, want 1)
+  [FAIL] -2²  (got Syntax ERROR, want -4)
+  [FAIL] 2x²  (got Syntax ERROR, want 32)
+  [FAIL] πx  (got Syntax ERROR, want 4π)
+  [FAIL] AB  (got Syntax ERROR, want 6)
+  [FAIL] 2ABx  (got Syntax ERROR, want 48)
+  [FAIL] xsin(30)  (got Syntax ERROR, want 2)
+  [FAIL] AnsA  (got Syntax ERROR, want 10)
+  [FAIL] sin(30  (got Syntax ERROR, want 1/2)
+  [FAIL] 2(3+4  (got Syntax ERROR, want 14)
+  [FAIL] Rnd(1÷3)×3  (got Syntax ERROR, want 0.9999999999)
+  [FAIL] Pol(3,4)  (got Syntax ERROR, want 5)
+  [FAIL] 99999999999.96 rounds up cleanly  (got 99999999999, want 1×10^11)
+  [FAIL] e^(iπ)  (got Syntax ERROR, want -1)
+  [FAIL] Pol(3,4) = (5, 53.13°)
+  [FAIL] Rec(2,30) = (√3, 1)
+  [FAIL] open parenthesis inside √ stays inside √  (got Syntax ERROR, want 3)
+  [FAIL] INS √ before 12+1  (got √()12+1, want √(12)+1)
+  [FAIL] INS √ before (1+2)3  (got √()(1+2)3, want √((1+2))3)
+  [FAIL] INS √ before sin(30)+1  (got √()sin(30)+1, want √(sin(30))+1)
+  [FAIL] (x-1)³  (got ["1.000036112 - 3.572077936×10^-5i", "1.000011443 + 4.070025752×10^-5i", "0.9999657388 - 8.075499835×10^-6i"], want ["1", "1", "1"])
+  [FAIL] (x-1)⁴  (got ["1.000356034 + 0.0001796332541i", "1.000209605 - 0.0003895351893i", "0.999783164 + 0.0004985307506i", "0.9995622966 - 0.00024432627i"], want ["1", "1", "1", "1"])
+  [FAIL] (x²-2)²  (got ["1.41421367 - 3.91259578×10^-8i", "1.414213496 + 2.422309961×10^-8i", "-1.414213489 + 2.37090748×10^-8i", "-1.41421368 - 3.83799372×10^-8i"], want ["√2", "√2", "-√2", "-√2"])
+  [FAIL] (x²+1)²  (got ["-3.636267102×10^-8 + 1.000000099i", "4.066844816×10^-8 + 0.9999998452i", "8.685376731×10^-8 - 0.9999999073i", "-3.541122086×10^-8 - 1.000000118i"], want ["i", "i", "-i", "-i"])
+  [FAIL] (x-1)²(x-2)  (got ["2", "1.000000034 - 2.423115076×10^-7i", "0.9999999133 + 1.589840929×10^-7i"], want ["2", "1", "1"])
+  [FAIL] x³ = 0  (got ["2.938121369×10^-5 - 2.338773274×10^-5i", "9.311387247×10^-6 + 3.175341143×10^-5i", "-4.12985649×10^-5 - 1.7074396×10^-5i"], want ["0", "0", "0"])
+  [FAIL] (x-1)³ > 0  (got Optional("No Solution"), want Optional("1 < x"))
+  [FAIL] (x-1)²(x-2) < 0  (got Optional("No Solution"), want Optional("x < 1,  1 < x < 2"))
+  [FAIL] (x^2-9)/(x-3)=6 has no solution  (got Optional(2.999999999580666), want nil)
+  [FAIL] x^2/x=0 has no solution  (got Optional(1.3000711618360583e-13), want nil)
+  [FAIL] (x-1)^2=0 → 1.0
+  [FAIL] 1.6E-19x=4.8E-19 → 3.0
+  [FAIL] 1E20x=5 → 5e-20
+  [FAIL] lim sin(x)/x, x→+∞  (got Optional("8.561569948×10^-8"), want Optional("0"))
+  [FAIL] every constant evaluates
+  [FAIL] 5cm▸in
+  [FAIL] 5cm▸in+1
+  [FAIL] 2×1in▸cm
+  [FAIL] 1÷2in▸cm
+  [FAIL] 5cm▸in2
+  [FAIL] -40°F▸°C
+  [FAIL] 10−-40°F▸°C
+  [FAIL] 100°C▸°F
+  [FAIL] 1n mile▸m
+  [FAIL] 1kgf/cm²▸Pa
+  [FAIL] 1gal(UK)▸L
+  [FAIL] 1cal₁₅▸J
+  [FAIL] commands not understood  (got ["in▸cm", "cm▸in", "ft▸m", "m▸ft", "yd▸m", "m▸yd", "mile▸km", "km▸mile", "n mile▸m", "m▸n mile", "pc▸km", "km▸pc", "acre▸m²", "m²▸acre", "gal(US)▸L", "L▸gal(US)", "gal(UK)▸L", "L▸gal(UK)", "oz▸g", "g▸oz", "lb▸kg", "kg▸lb", "km/h▸m/s", "m/s▸km/h", "atm▸Pa", "Pa▸atm", "mmHg▸Pa", "Pa▸mmHg", "kgf/cm²▸Pa", "Pa▸kgf/cm²", "lbf/in²▸kPa", "kPa▸lbf/in²", "kgf·m▸J", "J▸kgf·m", "J▸cal₁₅", "cal₁₅▸J", "hp▸kW", "kW▸hp", "°F▸°C", "°C▸°F"], want [])
+Summary: 129 passed, 55 failed.
+
+# Before: old calculator state
+5 = STO AC  -> STO still armed?: true
+5 = AC 7 STO B  -> B (want 7): 5
+5 = AC S⇔D  -> screen (want empty): 5
+CONST then AC  -> mode (want COMP): CONST
+8 STO A, 1÷0 STO A  -> A (want 8): 0
+5 = then open DIST  -> Ans (want 5): 0.6826894921
+
+# After: swift run CasioMathVerify
+Running CasioMathCore verification suite...
+  [PASS] 2 + 3 × 4 = 14
+  [PASS] 2(3+4) = 14
+  [PASS] (1+2)(3+4) = 21
+  [PASS] 2^3^2 = 512
+  [PASS] 5! = 120
+  [PASS] 5C2 = 10
+  [PASS] 5P2 = 20
+  [PASS] sin(30°) = 0.5
+  [PASS] formatStandard(0.5) == 1/2
+  [PASS] formatStandard(sin 45°) == √2/2
+  [PASS] formatStandard(acos(1/2) rad) == π/3
+  [PASS] ∫(x^2, 0, 1) = 1/3
+  [PASS] d/dx(x^3, 2) = 12
+  [PASS] Σ(x, 1, 10) = 55
+  [PASS] (1+2i)(3-i).re = 5
+  [PASS] (1+2i)(3-i).im = 5
+  [PASS] 2∠60.re = 1
+  [PASS] 2∠60.im = √3
+  [PASS] Linear system x = 2
+  [PASS] Linear system y = 1
+  [PASS] Quadratic x1 = 3
+  [PASS] Quadratic x2 = 2
+  [PASS] Cubic x1 = 3
+  [PASS] Cubic x2 = 2
+  [PASS] Cubic x3 = 1
+  [PASS] det([[1,2],[3,4]]) = -2
+  [PASS] A * A^-1 [0,0] = 1
+  [PASS] A * A^-1 [0,1] = 0
+  [PASS] A * A^-1 [1,0] = 0
+  [PASS] A * A^-1 [1,1] = 1
+  [PASS] Table row count == 4
+  [PASS] Base-N 255 -> HEX FF
+  [PASS] Base-N 255 -> BIN 11111111
+  [PASS] Graph 1/x splits across asymptote (>=2 segments)
+  [PASS] Graph zeros of x^2 - 4 found 2 roots
+  [PASS] Graph intersections of x and x^2-2 found 2 pts
+  [PASS] SHIFT+SOLVE 2^x + x = 10 satisfies equation
+  [PASS] SHIFT+SOLVE residual L-R ≈ 0
+  [PASS] SHIFT+SOLVE sin(x) = 0.5 (DEG) -> x = 30
+  [PASS] SHIFT+SOLVE x^3 - 3x - 1 = 0 -> x ≈ 1.8793852
+  [PASS] Vector A·B = 32
+  [PASS] Vector A×B = [-3, 6, -3]
+  [PASS] INEQ x^2 - 5x + 6 > 0 -> x < 2,  3 < x
+  [PASS] INEQ (x-2)^2 <= 0 -> x = 2
+  [PASS] Limit sin(x)/x as x->0 == 1
+  [PASS] Limit (2x+1)/(x-3) as x->+inf == 2
+  [PASS] STAT 1-Var mean = 6
+  [PASS] STAT Reg a = 1
+  [PASS] STAT Reg b = 2
+  [PASS] STAT Reg r = 1
+  [PASS] FACT 1260 == 2²×3²×5×7
+  [PASS] 17 ÷R 5 == Q=3, R=2
+  [PASS] Recurring 1/3 == 0.(3)
+  [PASS] VERIFY sin(30) = 1/2 is TRUE
+  [PASS] VERIFY 2+2 = 5 is FALSE
+  [PASS] DIST NormalCD(-1, 1, 0, 1) ≈ 0.682689
+  [PASS] DIST InvNorm(0.975) ≈ 1.959964
+  [PASS] DIST BinomPD(2, 4, 0.5) = 0.375
+  [PASS] DIST PoissonPD(0, 2) = e^-2
+  [PASS] RATIO 3:4 = 9:X -> X = 12
+  [PASS] RATIO 3:4 = X:8 -> X = 6
+  [PASS] Spreadsheet =A1+B1 -> 30
+  [PASS] Spreadsheet =SUM(A1:A2) -> 40
+  [PASS] TVM 20k @ 6% 60m PMT ≈ -386.656
+  [PASS] Matrix rref rank == 2
+  [PASS] Parametric circle sampled
+  [PASS] Polar rose sampled
+  [PASS] Natural 1/2 = 0.5
+  [PASS] Natural empty frac then 3 → 4 = 0.75
+  [PASS] Natural 1+1/2 = 1.5
+  [PASS] Natural 1/2 then → +1 = 1.5
+  [PASS] Natural nested 1/(1/2) = 2
+  [PASS] Natural √9 → +1 = 4
+  [PASS] Natural 2^3 → +1 = 9
+  [PASS] Natural up to numerator: 1/2 ↑ 0 → 10/2 = 5
+  [PASS] Natural DEL unwraps fraction: 1/2 DEL DEL = 1
+  [PASS] Natural DEL at empty denominator keeps 12
+  [PASS] Natural empty slot is a syntax error
+  [PASS] Result -√2/2 → sign then stacked √2 over 2
+  [PASS] Result 1 1/2 keeps whole part
+  [PASS] Result Q=3, R=1 stays plain
+  [PASS] 999999999999+1
+  [PASS] 2500π
+  [PASS] 6.62607015E-34×299792458
+  [PASS] 1.602176634E-19
+  [PASS] 1E-12
+  [PASS] 1÷1E-20
+  [PASS] sin(180)
+  [PASS] cos(90)
+  [PASS] tan(180)
+  [PASS] sin(360000)
+  [PASS] 0.1+0.2-0.3
+  [PASS] √(2)²-2
+  [PASS] √(3)×√(3)-3
+  [PASS] 1÷sin(180)
+  [PASS] tan(90)
+  [PASS] 1÷0
+  [PASS] 1E15+1-1E15
+  [PASS] 1÷2π
+  [PASS] 6÷2(1+2)
+  [PASS] 6÷2×3
+  [PASS] -2²
+  [PASS] 2^2π
+  [PASS] 2x²
+  [PASS] 5C2
+  [PASS] πx
+  [PASS] AB
+  [PASS] 2ABx
+  [PASS] xsin(30)
+  [PASS] AnsA
+  [PASS] foo
+  [PASS] sin(30
+  [PASS] 2(3+4
+  [PASS] 2)3
+  [PASS] ()
+  [PASS] Rnd(1÷3)×3
+  [PASS] Pol(3,4)
+  [PASS] log(2,8)
+  [PASS] Arg(1)
+  [PASS] RanInt(3,3)
+  [PASS] 99999999999.96 rounds up cleanly
+  [PASS] e^(iπ)
+  [PASS] 2∠90
+  [PASS] Arg(-1)
+  [PASS] ln(-1)
+  [PASS] GCD(1E30,2)
+  [PASS] RanInt(1,1E30)
+  [PASS] 1E30C2
+  [PASS] Σ(x,1,1E30)
+  [PASS] LCM(9999999999,9999999998)
+  [PASS] Pol(3,4) = (5, 53.13°)
+  [PASS] Rec(2,30) = (√3, 1)
+  [PASS] open parenthesis inside √ stays inside √
+  [PASS] INS √ before 12+1
+  [PASS] INS √ before (1+2)3
+  [PASS] INS √ before sin(30)+1
+  [PASS] INS √ at the end
+  [PASS] (x-1)³
+  [PASS] (x-1)⁴
+  [PASS] (x²-2)²
+  [PASS] (x²+1)²
+  [PASS] (x-1)²(x-2)
+  [PASS] x³ = 0
+  [PASS] x³-x
+  [PASS] 1 and 1.001 are not merged
+  [PASS] x²-5x+6
+  [PASS] (x-1)³ > 0
+  [PASS] (x-1)²(x-2) < 0
+  [PASS] (x^2-9)/(x-3)=6 has no solution
+  [PASS] x^2/x=0 has no solution
+  [PASS] 1/(x-1)=0 has no solution
+  [PASS] 1/x=0 has no solution
+  [PASS] x^2-5x+6=0 → 2.0
+  [PASS] 2^x=8 → 3.0
+  [PASS] 1/(x-3)+2/(x+3)=12/(x^2-9) → 5.0
+  [PASS] sqrt(x+7)=x-5 → 9.0
+  [PASS] (x^2-9)/(x-3)=7 → 4.0
+  [PASS] (x-1)^2=0 → 1.0
+  [PASS] 1.6E-19x=4.8E-19 → 3.0
+  [PASS] 1E20x=5 → 5e-20
+  [PASS] lim sin(x)/x, x→+∞
+  [PASS] lim 1/x, x→−∞
+  [PASS] lim (2x+1)/(x-3)
+  [PASS] lim of a tiny constant
+  [PASS] 118 elements
+  [PASS] search 79
+  [PASS] search au
+  [PASS] search vàng
+  [PASS] search vang
+  [PASS] search dong
+  [PASS] search sodium
+  [PASS] search O
+  [PASS] search  Natri 
+  [PASS] search zzz, 0, 119
+  [PASS] constants per menu
+  [PASS] every constant evaluates
+  [PASS] fx-580VN X order
+  [PASS] 5cm▸in
+  [PASS] 5cm▸in+1
+  [PASS] 2×1in▸cm
+  [PASS] 1÷2in▸cm
+  [PASS] 5cm▸in2
+  [PASS] -40°F▸°C
+  [PASS] 10−-40°F▸°C
+  [PASS] 100°C▸°F
+  [PASS] 1n mile▸m
+  [PASS] 1kgf/cm²▸Pa
+  [PASS] 1gal(UK)▸L
+  [PASS] 1cal₁₅▸J
+  [PASS] commands not understood
+  [PASS] a command needs a value
+
+Summary: 191 passed, 0 failed.
+
+# After: swift run CasioStateVerify
+Key sequence tests...
+  [PASS] STO STO → ac
+  [PASS] STO STO → ac → sin
+  [PASS] STO STO → on
+  [PASS] STO STO → on → sin
+  [PASS] SHIFT STO → ac
+  [PASS] SHIFT STO → ac → sin
+  [PASS] SHIFT STO → on
+  [PASS] SHIFT STO → on → sin
+  [PASS] CONST → ac
+  [PASS] CONST → ac → sin
+  [PASS] CONST → on
+  [PASS] CONST → on → sin
+  [PASS] CONV → ac
+  [PASS] CONV → ac → sin
+  [PASS] CONV → on
+  [PASS] CONV → on → sin
+  [PASS] MATRIX → ac
+  [PASS] MATRIX → ac → sin
+  [PASS] MATRIX → on
+  [PASS] MATRIX → on → sin
+  [PASS] STO armed → ac
+  [PASS] STO armed → ac → sin
+  [PASS] STO armed → on
+  [PASS] STO armed → on → sin
+  [PASS] hyp → ac
+  [PASS] hyp → ac → sin
+  [PASS] hyp → on
+  [PASS] hyp → on → sin
+  [PASS] SHIFT → ac
+  [PASS] SHIFT → ac → sin
+  [PASS] SHIFT → on
+  [PASS] SHIFT → on → sin
+  [PASS] ALPHA → ac
+  [PASS] ALPHA → ac → sin
+  [PASS] ALPHA → on
+  [PASS] ALPHA → on → sin
+  [PASS] INS → ac
+  [PASS] INS → ac → sin
+  [PASS] INS → on
+  [PASS] INS → on → sin
+  [PASS] SOLVE → ac
+  [PASS] SOLVE → ac → sin
+  [PASS] SOLVE → on
+  [PASS] SOLVE → on → sin
+  [PASS] CALC → ac
+  [PASS] CALC → ac → sin
+  [PASS] CALC → on
+  [PASS] CALC → on → sin
+  [PASS] error → ac
+  [PASS] error → ac → sin
+  [PASS] error → on
+  [PASS] error → on → sin
+  [PASS] MODE → ac
+  [PASS] MODE → ac → sin
+  [PASS] MODE → on
+  [PASS] MODE → on → sin
+  [PASS] SETUP → ac
+  [PASS] SETUP → ac → sin
+  [PASS] SETUP → on
+  [PASS] SETUP → on → sin
+  [PASS] AC in BASE-N clears the number and STO
+  [PASS] AC keeps variables
+  [PASS] AC keeps Ans
+  [PASS] ▲ after AC recalls the last expression
+  [PASS] S⇔D after AC does not bring back the old result
+  [PASS] + after AC does not type Ans
+  [PASS] + after = types Ans
+  [PASS] AC from the variable screen returns to CMPLX
+  [PASS] history reappears for new results only
+  [PASS] 5 eq ac 7 sto drg → drg
+  [PASS] 5 eq 7 sto drg → drg
+  [PASS] 4 eq sto neg 3 sto neg → neg
+  [PASS] 5 eq ac 7 mplus → mplus
+  [PASS] 5 mplus 2 shift mplus → mplus
+  [PASS] 5 eq sto neg → neg
+  [PASS] 5 eq del 8 sto neg → neg
+  [PASS] 5 eq left sto neg → neg
+  [PASS] 5 eq ac sto neg → neg
+  [PASS] 8 eq sto neg 1 div 0 eq sto neg → neg
+  [PASS] 8 eq sto neg 1 div 0 sto neg → neg
+  [PASS] 5 eq 7 shift sto store:A → neg
+  [PASS] 12= AC 7 FACT
+  [PASS] FACT of a non-integer
+  [PASS] typing clears the old result
+  [PASS] opening DIST, RATIO, TVM keeps Ans
+  [PASS] numbers too large for an integer
+  [PASS] CALC keypad entry
+  [PASS] CALC DEL
+  [PASS] CALC x=1.5 → x²
+  [PASS] CALC fraction key
+  [PASS] CALC keeps the natural expression
+  [PASS] reopening SOLVE clears the old answer
+  [PASS] SOLVE without a root
+  [PASS] Pol(3,4)
+  [PASS] Pol stores y
+  [PASS] Rec(2,30)
+  [PASS] Rnd
+  [PASS] INS then √
+  [PASS] h × c
+  [PASS] constant is one symbol
+  [PASS] DEL removes the whole constant
+  [PASS] 1 ÷ √(ε₀μ₀)
+  [PASS] picked by letter key (D = μₚ)
+  [PASS] picked by M and x
+  [PASS] a fraction takes the constant as numerator
+  [PASS] ◀ goes back to the categories
+  [PASS] no item under that key
+  [PASS] constants return to CMPLX
+  [PASS] 5cm▸in
+  [PASS] S⇔D gives the exact fraction
+  [PASS] a command after a result uses Ans
+  [PASS] converter starts with the first pair
+  [PASS] converter bad input
+  [PASS] element mass goes into the calculation
+  [PASS] triple root is grouped
+  [PASS] guide COMP: 1 frac 2 right add 1 frac 3 eq
+  [PASS] guide COMP: 1 frac 4 eq sd
+  [PASS] guide COMP: sqrt 8 eq
+  [PASS] guide COMP: 2 pow 1 0 eq
+  [PASS] guide COMP: shift sin 0 dot 5 rp eq
+  [PASS] guide COMP: log 2 shift rp 8 rp eq
+  [PASS] guide COMP: 5 alpha varx eq
+  [PASS] guide COMP: 5 shift div 2 eq
+  [PASS] guide COMP: intg varx sq shift rp 0 shift rp 3 rp eq
+  [PASS] guide COMP: shift intg varx sq shift rp 3 rp eq
+  [PASS] guide COMP: shift logb varx shift rp 1 shift rp 1 0 rp eq
+  [PASS] guide COMP: 6 0 FACT
+  [PASS] guide COMP: 1 7 div 5 ÷R
+  [PASS] guide COMP: 1 div 3 0.(x)
+  [PASS] guide VARS: 5 sto neg
+  [PASS] guide VARS: 5 sto neg ac alpha neg mul 2 eq
+  [PASS] guide VARS: 5 mplus ac 3 mplus ac alpha mplus eq
+  [PASS] guide SOLVE: 2 varx add 1 alpha calc 7 shift calc eq
+  [PASS] guide SOLVE: varx sq add 1 calc 3 eq
+  [PASS] guide CONST: 2 mul shift 7 1 3 eq sd
+  [PASS] guide CONV: 5 shift 8 1 2 eq
+  [PASS] guide CONV: neg 4 0 shift 8 9 1 eq
+  [PASS] guide CMPLX: shift 2 lp 3 add 4 shift hyp rp mul 2 eq
+  [PASS] guide CMPLX: shift 2 shift neg 3 add 4 shift hyp rp eq
+  [PASS] every mode has a topic
+  [PASS] a fresh calculator opens Start here
+  [PASS] SOLVE opens its topic
+  [PASS] guide: English has no Vietnamese
+  [PASS] modes are translated
+  [PASS] menus are translated
+  [PASS] result words
+  [PASS] views were read
+  [PASS] every text in the views is translated
+
+Keys: 148 passed, 0 failed.

@@ -17,27 +17,27 @@ struct CasioSimApp: App {
         .defaultSize(width: 395, height: 755)
         .commands {
             CommandGroup(replacing: .pasteboard) {
-                Button("Copy Result") {
+                Button(state.t("Copy Result")) {
                     copyResult()
                 }
                 .keyboardShortcut("c", modifiers: .command)
 
-                Button("Paste Expression") {
+                Button(state.t("Paste Expression")) {
                     if let str = NSPasteboard.general.string(forType: .string) {
                         for ch in str { state.insert(String(ch)) }
                     }
                 }
                 .keyboardShortcut("v", modifiers: .command)
             }
-            CommandMenu("Calculator") {
-                Button("HOME") { state.openMode(.home) }
+            CommandMenu(state.t("Calculator")) {
+                Button(state.t("HOME")) { state.openMode(.home) }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
-                Button("Toggle Always on Top") { state.alwaysOnTop.toggle() }
+                Button(state.t("Toggle Always on Top")) { state.alwaysOnTop.toggle() }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
-                Button("Toggle S⇔D Format") { state.toggleSD() }
+                Button(state.t("Toggle S⇔D Format")) { state.toggleSD() }
                     .keyboardShortcut("d", modifiers: .command)
                 Divider()
-                Button("Clear All (AC)") { state.allClear() }
+                Button(state.t("Clear All (AC)")) { state.allClear() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
         }
@@ -142,17 +142,22 @@ struct CalculatorShellView: View {
                         .font(.system(size: 12.5, weight: .black, design: .default))
                         .tracking(1.0)
                         .foregroundStyle(pal.brandMain)
+                        .layoutPriority(1)
                     Text("dan-001")
                         .font(.system(size: 10.5, weight: .bold, design: .rounded))
                         .italic()
                         .foregroundStyle(pal.brandAccent)
                 }
-                Text("NATURAL-V.P.A.M · TI-GRAPH")
+                Text(state.t("NATURAL-V.P.A.M · TI-GRAPH"))
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(isLight ? Color.black.opacity(0.45) : .white.opacity(0.45))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
 
-            Spacer()
+            Spacer(minLength: 0)
+
+            LanguageAndGuideButtons(state: state, size: 22)
 
             // Quick Theme Cycle (White/Blue -> White/Red -> Dark -> Custom)
             Button {
@@ -166,7 +171,7 @@ struct CalculatorShellView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Cycle Theme: \(state.theme.rawValue) (Open SETUP to customize colors)")
+            .help("\(state.t("Cycle Theme")): \(state.t(state.theme.rawValue))")
 
             // Quick Pin (Always on Top)
             Button {
@@ -180,7 +185,7 @@ struct CalculatorShellView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Always on Top (⇧⌘T)")
+            .help("\(state.t("Always on Top")) (⇧⌘T)")
 
             // Quick Copy
             Button {
@@ -197,7 +202,7 @@ struct CalculatorShellView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("Copy Result (⌘C)")
+            .help("\(state.t("Copy Result")) (⌘C)")
         }
     }
 
@@ -219,6 +224,9 @@ struct CalculatorShellView: View {
                 }
                 return event
             }
+
+            // The guide has its own Esc
+            if state.helpOpen { return event }
 
             switch event.keyCode {
             case 36, 76: // Return / Numpad Enter
@@ -248,6 +256,11 @@ struct CalculatorShellView: View {
 
             guard let chars = event.charactersIgnoringModifiers, !chars.isEmpty else {
                 return event
+            }
+
+            if state.inMenu {
+                state.pick(chars == "x" ? chars : chars.uppercased())
+                return nil
             }
 
             switch chars {

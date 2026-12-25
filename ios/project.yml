@@ -18,7 +18,10 @@ targets:
       - path: Sources
       - path: ../Sources/CasioSim/CalculatorState.swift
       - path: ../Sources/CasioSim/LCDScreenView.swift
+      - path: ../Sources/CasioSim/CalculatorKeys.swift
       - path: ../Sources/CasioSim/KeypadView.swift
+      - path: ../Sources/CasioSim/LookupViews.swift
+      - path: ../Sources/CasioSim/GuideView.swift
       - path: ../Sources/CasioSim/GraphView.swift
       - path: ../Sources/CasioSim/VinacalModesViews.swift
       - path: ../Sources/CasioSim/AdvancedModesViews.swift

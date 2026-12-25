@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import CasioMathCore
 
-public enum CalcAppMode: String, CaseIterable, Identifiable {
+public enum CalcAppMode: String, CaseIterable, Identifiable, Sendable {
     case home = "HOME"
     case calculate = "COMP"
     case graph = "GRAPH"
@@ -23,7 +23,8 @@ public enum CalcAppMode: String, CaseIterable, Identifiable {
     case tvm = "TVM"
     case constMenu = "CONST"
     case convMenu = "CONV"
-    case varsMenu = "STO/RCL"
+    case elements = "ELEM"
+    case varsMenu = "VARS"
     case settings = "SETUP"
     case catalog = "CATALOG"
 
@@ -34,9 +35,13 @@ public enum CalcAppMode: String, CaseIterable, Identifiable {
             .calculate, .graph, .equation, .ineq,
             .vector, .matrix, .stat, .distribution,
             .complex, .table, .baseN, .limit,
-            .verify, .ratio, .mathBox, .spreadsheet, .tvm
+            .verify, .ratio, .mathBox, .spreadsheet, .tvm,
+            .elements, .constMenu, .convMenu
         ]
     }
+
+    /// Screens opened on top of the calculator; AC returns from them to COMP or CMPLX.
+    static let overlays: Set<CalcAppMode> = [.home, .settings, .catalog, .constMenu, .convMenu, .varsMenu, .elements]
 
     public var title: String {
         switch self {
@@ -59,8 +64,9 @@ public enum CalcAppMode: String, CaseIterable, Identifiable {
         case .spreadsheet: return "SHEET"
         case .tvm: return "TVM"
         case .constMenu: return "CONST"
-        case .convMenu: return "CONV"
-        case .varsMenu: return "STO/RCL"
+        case .convMenu: return "CONVERT"
+        case .elements: return "ELEMENTS"
+        case .varsMenu: return "VARS"
         case .settings: return "SETUP"
         case .catalog: return "CATALOG"
         }
@@ -85,6 +91,9 @@ public enum CalcAppMode: String, CaseIterable, Identifiable {
         case .mathBox: return "dice"
         case .spreadsheet: return "tablecells.badge.ellipsis"
         case .tvm: return "dollarsign.circle"
+        case .elements: return "atom"
+        case .constMenu: return "function"
+        case .convMenu: return "arrow.left.arrow.right"
         default: return "square.grid.2x2"
         }
     }
@@ -211,16 +220,19 @@ public struct CalcHistoryEntry: Identifiable, Equatable {
     public let nodes: [MathNode]
     public var expression: String { MathEditor.serialize(nodes) }
     public let value: ComplexNumber
+    public let pair: CoordinatePair?
     public let formatted: String
+    /// Hidden by AC; ▲ still recalls it.
+    public var cleared = false
 }
 
 public enum EquationSubMode: String, CaseIterable, Identifiable {
-    case simul2 = "Sim 2"
-    case simul3 = "Sim 3"
-    case simul4 = "Sim 4"
-    case poly2 = "Poly 2"
-    case poly3 = "Poly 3"
-    case poly4 = "Poly 4"
+    case simul2 = "SIMUL2"
+    case simul3 = "SIMUL3"
+    case simul4 = "SIMUL4"
+    case poly2 = "POLY2"
+    case poly3 = "POLY3"
+    case poly4 = "POLY4"
 
     public var id: String { rawValue }
 }
@@ -270,6 +282,17 @@ public final class CalculatorState {
     public var isAlpha: Bool = false
     public var isSto: Bool = false
     public var isHyp: Bool = false
+    /// SHIFT DEL: the next template key takes the value to the right of the cursor.
+    public var isIns: Bool = false
+    public var lang: Lang = {
+        if let saved = UserDefaults.standard.string(forKey: "CasioSim.lang"), let l = Lang(rawValue: saved) { return l }
+        return Locale.preferredLanguages.first?.hasPrefix("vi") == true ? .vi : .en
+    }() {
+        didSet { UserDefaults.standard.set(lang.rawValue, forKey: "CasioSim.lang") }
+    }
+    public func t(_ s: String) -> String { translate(s, to: lang) }
+    public var helpOpen: Bool = false
+    public var helpTopicsOpen: Set<String> = []
     public var theme: CalculatorTheme = {
         if let saved = UserDefaults.standard.string(forKey: "CasioSim.theme.v2"),
            let t = CalculatorTheme(rawValue: saved) { return t }
@@ -401,6 +424,8 @@ public final class CalculatorState {
     public var calcPromptActive: Bool = false
     public var solveEquation: String = ""
     public var solveInitialGuess: String = "0"
+    /// False until a value is typed, so the first key replaces the suggested one.
+    private var solveTyped = false
     public var solveResultX: String = ""
     public var solveResidual: String = ""
     public var solveError: String? = nil
@@ -444,7 +469,9 @@ public final class CalculatorState {
     }
     /// True right after "=": the next key starts a new expression, as on a real calculator.
     public var startsFresh = false
+    /// Value of the expression on screen; nil as soon as the expression is edited.
     public var lastResult: ComplexNumber? = nil
+    private var pair: CoordinatePair? = nil
     public var formattedResult: String = ""
     public var errorMessage: String? = nil
     public var history: [CalcHistoryEntry] = []
@@ -519,9 +546,13 @@ public final class CalculatorState {
     public var verifyRhs: String = "1/2"
     public var verifyResult: String = ""
 
-    // Unit Conversion State
-    public var convInputValue: String = "100"
-    public var convResultText: String = ""
+    // Lookup screens (nil group: the category menu)
+    public var elementQuery: String = ""
+    public var constGroup: Int? = nil
+    public var convGroup: Int? = nil
+    public var convInput: String = "100"
+    public var convFrom: Int = 0
+    public var convTo: Int = 0
 
     // Distribution State (fx-880BTG DIST)
     public var distType: DistributionType = .normalCD
@@ -602,21 +633,41 @@ public final class CalculatorState {
 
     public init() {}
 
+    /// The guide topic that explains the current screen.
+    public var guideTopic: String {
+        if solvePromptActive || calcPromptActive { return "SOLVE" }
+        if mode == .calculate && editor.isEmpty { return "HOME" }
+        return Guide.topics.contains { $0.id == mode.rawValue } ? mode.rawValue : "HOME"
+    }
+
+    public func openHelp() {
+        helpTopicsOpen = [guideTopic]
+        helpOpen = true
+    }
+
     // MARK: - Expression Editing
 
     public enum InputTemplate { case frac, sqrt, pow }
 
-    public func insert(_ text: String) {
-        typeKey(lead: text) { $0.insertToken(text) }
+    /// `value` is what the engine reads when it differs from the shown symbol (constants).
+    public func insert(_ text: String, value: String? = nil) {
+        if inMenu { pick(text); return }
+        if promptActive { typeInPrompt(text); return }
+        typeKey(lead: text) { $0.insertToken(text, value: value) }
     }
 
     /// Fraction, root and power keys open a template with input slots; `before` is typed first (10^x, e^x, ×10^x).
     public func insertTemplate(_ template: InputTemplate, before: String? = nil) {
-        guard mode != .baseN else { return }
+        guard mode != .baseN, !inMenu else { return }
+        if promptActive {
+            typeInPrompt((before ?? "") + (template == .frac ? "/" : template == .sqrt ? "√(" : "^"))
+            return
+        }
+        let ins = isIns
         let kind: MathNode.Kind = template == .frac ? .frac : template == .sqrt ? .sqrt : .pow
         typeKey(lead: template == .pow && before == nil ? "^" : "") { ed in
             if let before { ed.insertToken(before) }
-            ed.insertTemplate(kind)
+            ed.insertTemplate(kind, wrapRight: ins)
         }
     }
 
@@ -627,27 +678,94 @@ public final class CalculatorState {
                 return
             }
             if mode == .home {
-                openMode(.calculate)
+                mode = calcMode
             } else {
                 return
             }
         }
 
-        if errorMessage != nil || startsFresh {
-            errorMessage = nil
-            startsFresh = false
-            editor = MathEditor()
-        }
+        if startsFresh { editor = MathEditor() }
 
-        let isOperatorStart = ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].contains(lead)
-        if lastResult != nil && !formattedResult.isEmpty && editor.isEmpty && isOperatorStart {
+        let isOperatorStart = ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].contains(lead) || lead.contains("▸")
+        if lastResult != nil && editor.isEmpty && isOperatorStart {
             editor.insertToken("Ans")
         }
 
         edit(&editor)
-        isShift = false
-        isAlpha = false
-        isHyp = false
+        clearResult()
+        clearFlags()
+    }
+
+    private var promptActive: Bool { solvePromptActive || calcPromptActive }
+
+    private func typeInPrompt(_ text: String) {
+        solveInitialGuess = (solveTyped ? solveInitialGuess : "") + text
+        solveTyped = true
+        clearFlags()
+    }
+
+    /// COMP or CMPLX: where the calculator returns from a screen opened on top of it.
+    var calcMode: CalcAppMode {
+        mode == .complex || (CalcAppMode.overlays.contains(mode) && previousMode == .complex) ? .complex : .calculate
+    }
+
+    private func clearFlags() {
+        isShift = false; isAlpha = false; isSto = false; isHyp = false; isIns = false
+    }
+
+    /// The expression changed, so the previous result no longer belongs to it.
+    private func clearResult() {
+        lastResult = nil
+        pair = nil
+        formattedResult = ""
+        errorMessage = nil
+        startsFresh = false
+    }
+
+    // MARK: - CONST and CONV menus: a category, then an item, each picked by its key
+
+    static let menuKeys = Array("123456789ABCDEFMx").map(String.init)
+    public var inMenu: Bool { mode == .constMenu || mode == .convMenu }
+
+    public func pick(_ key: String) {
+        guard let i = Self.menuKeys.firstIndex(of: key) else { return }
+        clearFlags()
+        if mode == .constMenu {
+            if let g = constGroup {
+                guard Lookup.constantGroups[g].items.indices.contains(i) else { return }
+                let item = Lookup.constantGroups[g].items[i]
+                insertLookup(item.sym, value: "(\(item.val))")
+            } else if Lookup.constantGroups.indices.contains(i) {
+                constGroup = i
+            }
+        } else if let g = convGroup {
+            if Lookup.unitGroups[g].cmds.indices.contains(i) { insertLookup(Lookup.unitGroups[g].cmds[i]) }
+        } else if Lookup.unitGroups.indices.contains(i) {
+            let group = Lookup.unitGroups[i]
+            convGroup = i
+            let first = group.cmds[0].components(separatedBy: "▸")
+            convFrom = group.units.firstIndex { $0.sym == first[0] } ?? 0
+            convTo = group.units.firstIndex { $0.sym == first[1] } ?? 0
+        }
+    }
+
+    /// Leaves the lookup screen and types the item into the calculation.
+    public func insertLookup(_ text: String, value: String? = nil) {
+        mode = calcMode
+        insert(text, value: value)
+    }
+
+    public var convertedValue: Double? {
+        guard let g = convGroup, let v = try? engine.evaluateReal(convInput) else { return nil }
+        let units = Lookup.unitGroups[g].units
+        return Lookup.convert(v, from: units[convFrom], to: units[convTo])
+    }
+
+    /// SHIFT DEL (INS)
+    func armInsert() {
+        clearFlags()
+        startsFresh = false
+        isIns = true
     }
 
     public func backspace() {
@@ -659,35 +777,44 @@ public final class CalculatorState {
             return
         }
         guard mode == .calculate || mode == .complex else { return }
-        if errorMessage != nil {
-            errorMessage = nil
-            return
+        if promptActive {
+            solveTyped = true
+            let token = solveInitialGuess.range(of: "([a-zA-Z⁻¹]+\\(|PreAns|Ans|.)$", options: .regularExpression)
+            if let token { solveInitialGuess.removeSubrange(token) }
+        } else {
+            editor.deleteBack()
+            clearResult()
         }
-        startsFresh = false
-        editor.deleteBack()
+        clearFlags()
     }
 
+    /// AC / ON / Esc. Variables, Ans, settings and data typed into the other modes are kept.
     public func allClear() {
-        isShift = false
-        isAlpha = false
-        isHyp = false
+        clearFlags()
         solvePromptActive = false
         calcPromptActive = false
+        solveResultX = ""
+        solveResidual = ""
         solveError = nil
-        errorMessage = nil
         if mode == .baseN {
             baseInput = "0"
             baseValue = 0
             baseError = nil
             return
         }
+        mode = calcMode
         editor = MathEditor()
-        startsFresh = false
-        formattedResult = ""
+        clearResult()
         historyCursor = nil
+        for i in history.indices { history[i].cleared = true }
     }
 
     public func moveCursorLeft() {
+        if inMenu {
+            constGroup = nil
+            convGroup = nil
+            return
+        }
         if mode == .home {
             homeSelectionIndex = (homeSelectionIndex + CalcAppMode.homeApps.count - 1) % CalcAppMode.homeApps.count
             return
@@ -770,16 +897,16 @@ public final class CalculatorState {
         } else {
             historyCursor = nil
             editor = MathEditor()
-            formattedResult = ""
+            clearResult()
         }
     }
 
     public func loadHistoryItem(_ item: CalcHistoryEntry) {
         editor = MathEditor(item.nodes)
-        startsFresh = false
+        clearResult()
         lastResult = item.value
-        formattedResult = formatValue(item.value)
-        errorMessage = nil
+        pair = item.pair
+        formattedResult = item.formatted
     }
 
     public func pressOKOrEXE() {
@@ -826,7 +953,7 @@ public final class CalculatorState {
             recalcSheet()
         case .tvm:
             computeTVM()
-        case .settings, .catalog, .constMenu, .convMenu, .varsMenu:
+        case .settings, .catalog, .constMenu, .convMenu, .varsMenu, .elements:
             goBack()
         }
     }
@@ -834,12 +961,12 @@ public final class CalculatorState {
     // MARK: - SHIFT+SOLVE & CALC
 
     public func openShiftSolve() {
-        isShift = false
-        isAlpha = false
-        calcPromptActive = false
         if mode != .calculate {
             openMode(.calculate)
         }
+        clearFlags()
+        calcPromptActive = false
+        solveTyped = false
         solveEquation = expression.trimmingCharacters(in: .whitespaces).isEmpty ? "2^x + x = 10" : expression
         solveResultX = ""
         solveResidual = ""
@@ -861,13 +988,15 @@ public final class CalculatorState {
             let val = ComplexNumber(res.x, 0)
             variables["x"] = val
             variables["Ans"] = val
+            if solveEquation != expression { expression = solveEquation }
             lastResult = val
-            expression = solveEquation
+            pair = nil
             solveResultX = NumberFormatterHelper.format(res.x, mode: displayFormat)
             solveResidual = NumberFormatterHelper.formatDecimal(res.residual, maxDigits: 6)
             formattedResult = "X = \(solveResultX)"
         } catch let err as CalcError {
-            solveError = err.shortTitle
+            clearResult()
+            solveError = err == .mathError("Can't Solve") ? "Can't Solve" : err.shortTitle
             solveResultX = ""
             solveResidual = ""
         } catch {
@@ -878,12 +1007,12 @@ public final class CalculatorState {
     }
 
     public func openCalcSubstitute() {
-        isShift = false
-        isAlpha = false
-        solvePromptActive = false
         if mode != .calculate {
             openMode(.calculate)
         }
+        clearFlags()
+        solvePromptActive = false
+        solveTyped = false
         solveEquation = expression.trimmingCharacters(in: .whitespaces).isEmpty ? "x^2 + 3x - 1" : expression
         solveResultX = ""
         solveError = nil
@@ -900,11 +1029,13 @@ public final class CalculatorState {
             let val = try engine.evaluate(solveEquation, context: ctx)
             variables["x"] = ComplexNumber(xVal, 0)
             variables["Ans"] = val
+            if solveEquation != expression { expression = solveEquation }
             lastResult = val
-            expression = solveEquation
+            pair = nil
             solveResultX = formatValue(val)
             formattedResult = solveResultX
         } catch let err as CalcError {
+            clearResult()
             solveError = err.shortTitle
             solveResultX = ""
         } catch {
@@ -943,12 +1074,16 @@ public final class CalculatorState {
     }
 
     public func openMode(_ target: CalcAppMode) {
-        if mode != .home && mode != .settings && mode != .catalog {
-            previousMode = mode
-        }
+        if !CalcAppMode.overlays.contains(mode) { previousMode = mode }
         mode = target
-        isShift = false
-        errorMessage = nil
+        clearFlags()
+        solvePromptActive = false
+        calcPromptActive = false
+        constGroup = nil
+        convGroup = nil
+        // The samples computed below must not replace the user's Ans.
+        let ans = variables["Ans"]
+        defer { variables["Ans"] = ans }
         if target == .equation && eqResultLines.isEmpty {
             solveCurrentEquation()
         } else if target == .matrix && matResultLines.isEmpty {
@@ -979,9 +1114,8 @@ public final class CalculatorState {
     }
 
     public func goBack() {
-        isShift = false
-        isAlpha = false
-        if [.settings, .catalog, .constMenu, .convMenu, .varsMenu].contains(mode) {
+        clearFlags()
+        if mode != .home && CalcAppMode.overlays.contains(mode) {
             mode = previousMode
         } else if mode != .home {
             mode = .home
@@ -996,26 +1130,29 @@ public final class CalculatorState {
 
         let ctx = EvalContext(
             angleUnit: angleUnit,
-            complexMode: mode == .complex,
+            complexMode: calcMode == .complex,
             variables: variables
         )
 
         do {
-            let val = try engine.evaluate(trimmed, context: ctx)
+            let (val, coords) = try engine.evaluateWithPair(trimmed, context: ctx)
+            if let coords {
+                variables["x"] = ComplexNumber(coords.a)
+                variables["y"] = ComplexNumber(coords.b)
+            }
+            pair = (trimmed.hasPrefix("Pol(") || trimmed.hasPrefix("Rec(")) && coords?.a == val.re ? coords : nil
             variables["PreAns"] = variables["Ans"] ?? .zero
             variables["Ans"] = val
             lastResult = val
-            let str = formatValue(val)
-            formattedResult = str
-            history.append(CalcHistoryEntry(nodes: editor.root, value: val, formatted: str))
+            showResult()
+            // 5cm▸in reads 1.968503937, not 250/127; S⇔D still gives the fraction
+            if trimmed.contains("▸") && displayFormat == .standard { formattedResult = val.formatted(mode: .decimal) }
+            history.append(CalcHistoryEntry(nodes: editor.root, value: val, pair: pair, formatted: formattedResult))
             startsFresh = true
             if history.count > 50 { history.removeFirst() }
-        } catch let err as CalcError {
-            errorMessage = err.shortTitle
-            formattedResult = ""
         } catch {
-            errorMessage = "Math ERROR"
-            formattedResult = ""
+            clearResult()
+            errorMessage = (error as? CalcError)?.shortTitle ?? "Math ERROR"
         }
     }
 
@@ -1028,9 +1165,7 @@ public final class CalculatorState {
                 displayFormat = all[(idx + 1) % all.count]
             }
         }
-        if let val = lastResult {
-            formattedResult = formatValue(val)
-        }
+        showResult()
     }
 
     public func toggleSD() {
@@ -1039,9 +1174,7 @@ public final class CalculatorState {
         } else {
             displayFormat = .standard
         }
-        if let val = lastResult {
-            formattedResult = formatValue(val)
-        }
+        showResult()
     }
 
     public func cycleAngleUnit() {
@@ -1052,7 +1185,22 @@ public final class CalculatorState {
     }
 
     public func formatValue(_ val: ComplexNumber) -> String {
-        val.formatted(mode: displayFormat, polar: mode == .complex && complexPolarDisplay, angleUnit: angleUnit)
+        val.formatted(mode: displayFormat, polar: calcMode == .complex && complexPolarDisplay, angleUnit: angleUnit)
+    }
+
+    func showResult() {
+        if let p = pair {
+            let (a, b) = p.name == "Pol" ? ("r", "θ") : ("x", "y")
+            formattedResult = "\(a)=\(formatValue(ComplexNumber(p.a))), \(b)=\(formatValue(ComplexNumber(p.b)))"
+        } else if let val = lastResult {
+            formattedResult = formatValue(val)
+        }
+    }
+
+    /// What STO, M+ and FACT act on: the expression on screen, or Ans when it is empty. Nil on error.
+    private func currentValue() -> ComplexNumber? {
+        if lastResult == nil && !editor.isEmpty { evaluateCurrentExpression() }
+        return errorMessage == nil ? lastResult ?? variables["Ans"] : nil
     }
 
     // MARK: - Equation Solver
@@ -1068,8 +1216,14 @@ public final class CalculatorState {
                 }
                 let sol = try EquationSolver.solvePolynomial(coefficients: coeffs)
                 eqLastNumericRoots = sol.roots
+                // Repeated roots share a line: x₁ = x₂ = 1
+                var names: [String] = []
                 for (i, r) in sol.roots.enumerated() {
-                    eqResultLines.append("x\(subscriptDigit(i + 1)) = \(r.formatted(mode: displayFormat))")
+                    let shown = r.formatted(mode: displayFormat)
+                    names.append("x\(subscriptDigit(i + 1))")
+                    if i + 1 < sol.roots.count && sol.roots[i + 1].formatted(mode: displayFormat) == shown { continue }
+                    eqResultLines.append("\(names.joined(separator: " = ")) = \(shown)")
+                    names = []
                 }
                 if let v = sol.vertex {
                     let kind = v.isMinimum ? "Min" : "Max"
@@ -1349,15 +1503,12 @@ public final class CalculatorState {
     }
 
     public func applyPrimeFactorize() {
-        if lastResult == nil && !expression.isEmpty {
-            evaluateCurrentExpression()
-        }
-        guard let val = lastResult, val.isReal, abs(val.re - val.re.rounded()) < 1e-9, abs(val.re) < 1e14 else {
+        guard let val = currentValue() else { return }
+        guard val.isReal, abs(val.re - val.re.rounded()) < 1e-9, abs(val.re) < 1e14 else {
             errorMessage = "FACT needs integer"
             return
         }
         formattedResult = NumberTheoryHelper.primeFactorize(Int64(val.re.rounded()))
-        errorMessage = nil
     }
 
     public func applyQuotientRemainder() {
@@ -1366,13 +1517,13 @@ public final class CalculatorState {
             ? root[0].slots.map { MathEditor.serialize($0) }
             : expression.split(separator: "÷", maxSplits: 1).map(String.init)
         guard parts.count == 2,
-              let a = try? engine.evaluateReal(String(parts[0])),
-              let b = try? engine.evaluateReal(String(parts[1])) else {
+              let a = try? MathEngine.integer(engine.evaluateReal(parts[0], context: EvalContext(angleUnit: angleUnit, variables: variables))),
+              let b = try? MathEngine.integer(engine.evaluateReal(parts[1], context: EvalContext(angleUnit: angleUnit, variables: variables))) else {
             errorMessage = "Enter a ÷ b then ÷R"
             return
         }
         do {
-            let qr = try NumberTheoryHelper.quotientRemainder(Int64(a.rounded()), Int64(b.rounded()))
+            let qr = try NumberTheoryHelper.quotientRemainder(Int64(a), Int64(b))
             formattedResult = "Q = \(qr.q),  R = \(qr.r)"
             errorMessage = nil
         } catch let err as CalcError {
@@ -1383,29 +1534,22 @@ public final class CalculatorState {
     }
 
     public func showRecurringDecimal() {
-        if lastResult == nil && !expression.isEmpty {
-            evaluateCurrentExpression()
-        }
-        guard let val = lastResult, val.isReal else { return }
+        guard let val = currentValue(), val.isReal else { return }
         if let rec = NumberTheoryHelper.recurringDecimal(val.re) {
             formattedResult = rec
         }
     }
 
     public func storeCurrentValue(to name: String) {
-        let val = lastResult ?? (try? engine.evaluate(expression, context: EvalContext(angleUnit: angleUnit, variables: variables))) ?? .zero
-        variables[name] = val
-        formattedResult = "\(formatValue(val)) → \(name)"
-        isSto = false
-        isShift = false
-        isAlpha = false
+        if let val = currentValue() {
+            variables[name] = val
+            formattedResult = "\(formatValue(val)) → \(name)"
+        }
+        clearFlags()
     }
 
     public func addToM(_ sign: Double) {
-        if lastResult == nil && !expression.isEmpty {
-            evaluateCurrentExpression()
-        }
-        guard let val = lastResult else { return }
+        guard let val = currentValue() else { return }
         let cur = variables["M"] ?? .zero
         variables["M"] = sign >= 0 ? (cur + val) : (cur - val)
     }
@@ -1427,16 +1571,15 @@ public final class CalculatorState {
             case .invNorm:
                 val = try DistributionEngine.invNormal(area: p1, mean: p3, sd: p4)
             case .binomialPD:
-                val = try DistributionEngine.binomialPD(k: Int(p1.rounded()), n: Int(p2.rounded()), p: p3)
+                val = try DistributionEngine.binomialPD(k: MathEngine.integer(p1), n: MathEngine.integer(p2), p: p3)
             case .binomialCD:
-                val = try DistributionEngine.binomialCD(k: Int(p1.rounded()), n: Int(p2.rounded()), p: p3)
+                val = try DistributionEngine.binomialCD(k: MathEngine.integer(p1), n: MathEngine.integer(p2), p: p3)
             case .poissonPD:
-                val = try DistributionEngine.poissonPD(k: Int(p1.rounded()), lambda: p2)
+                val = try DistributionEngine.poissonPD(k: MathEngine.integer(p1), lambda: p2)
             case .poissonCD:
-                val = try DistributionEngine.poissonCD(k: Int(p1.rounded()), lambda: p2)
+                val = try DistributionEngine.poissonCD(k: MathEngine.integer(p1), lambda: p2)
             }
             distResult = NumberFormatterHelper.formatDecimal(val, maxDigits: 8)
-            lastResult = ComplexNumber(val, 0)
             variables["Ans"] = ComplexNumber(val, 0)
         } catch let err as CalcError {
             distResult = err.shortTitle
@@ -1454,7 +1597,6 @@ public final class CalculatorState {
                 ? (try RatioSolver.solveRight(a: a, b: b, c: cd))
                 : (try RatioSolver.solveLeft(a: a, b: b, d: cd))
             ratioResult = "X = \(NumberFormatterHelper.format(x, mode: displayFormat))"
-            lastResult = ComplexNumber(x, 0)
             variables["Ans"] = ComplexNumber(x, 0)
         } catch let err as CalcError {
             ratioResult = err.shortTitle
@@ -1464,7 +1606,7 @@ public final class CalculatorState {
     }
 
     public func runMathBox() {
-        let trials = Int((try? engine.evaluateReal(mathBoxTrials)) ?? 100)
+        let trials = (try? MathEngine.integer(engine.evaluateReal(mathBoxTrials))) ?? 100
         if mathBoxIsDice {
             mathBoxSummary = MathBoxSimulator.rollDice(numDice: mathBoxCount, trials: trials)
         } else {
@@ -1485,8 +1627,7 @@ public final class CalculatorState {
             let fv = try engine.evaluateReal(tvmFV.isEmpty ? "0" : tvmFV)
             let py = try engine.evaluateReal(tvmPY.isEmpty ? "12" : tvmPY)
             let ans = try TVMSolver.solve(target: tvmTarget, n: n, annualRatePercent: i, pv: pv, pmt: pmt, fv: fv, paymentsPerYear: py)
-            tvmResult = "\(tvmTarget.rawValue) = \(NumberFormatterHelper.formatDecimal(ans, maxDigits: 8))"
-            lastResult = ComplexNumber(ans, 0)
+            tvmResult = "\(tvmTarget.rawValue.prefix { $0 != " " }) = \(NumberFormatterHelper.formatDecimal(ans, maxDigits: 8))"
             variables["Ans"] = ComplexNumber(ans, 0)
         } catch let err as CalcError {
             tvmResult = err.shortTitle

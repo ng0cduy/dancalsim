@@ -71,7 +71,7 @@ struct iOSCalculatorShellView: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("Done") {
+                Button(state.t("Done")) {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
@@ -91,12 +91,16 @@ struct iOSCalculatorShellView: View {
                         .italic()
                         .foregroundStyle(pal.brandAccent)
                 }
-                Text("iOS NATIVE · TI-84 GRAPH")
+                Text(state.t("iOS NATIVE · TI-84 GRAPH"))
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
                     .foregroundStyle(isLight ? Color.black.opacity(0.45) : .white.opacity(0.45))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
 
-            Spacer()
+            Spacer(minLength: 0)
+
+            LanguageAndGuideButtons(state: state, size: 28)
 
             // Quick Theme Cycle (T1 Red & White -> White & Blue -> Dark -> Custom)
             Button {

@@ -536,8 +536,9 @@ public enum TableGenerator {
     ) throws -> [TableRow] {
         guard step > 0 else { throw CalcError.mathError("Step must be > 0") }
         guard end >= start else { throw CalcError.mathError("End must be ≥ Start") }
-        let count = Int(floor((end - start) / step)) + 1
-        guard count <= 200 else { throw CalcError.mathError("Too many table rows (max 200)") }
+        let steps = floor((end - start) / step)
+        guard steps < 200 else { throw CalcError.mathError("Too many table rows (max 200)") }
+        let count = Int(steps) + 1
 
         var rows: [TableRow] = []
         for i in 0..<count {

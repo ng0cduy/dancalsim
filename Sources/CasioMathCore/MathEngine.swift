@@ -281,7 +281,7 @@ public final class MathEngine: Sendable {
         return parts
     }
 
-    static func integer(_ v: Double) throws -> Int {
+    public static func integer(_ v: Double) throws -> Int {
         guard let n = Int(exactly: v.rounded()) else { throw CalcError.mathError("Number too large") }
         return n
     }
