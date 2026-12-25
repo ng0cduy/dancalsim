@@ -1,12 +1,13 @@
 import "./styles.css";
 import {
-  AngleUnit, Complex, DisplayFormat, evaluateExpr, evaluateReal, formatDecimal, formatNumber
+  AngleUnit, Complex, DisplayFormat, EvalContext, evaluateExpr, evaluateReal, formatDecimal, formatNumber
 } from "./core/mathCore.ts";
 import {
-  CONSTANTS, CONVERSIONS, DistributionCalc, MatrixCalc, VectorCalc,
+  DistributionCalc, MatrixCalc, VectorCalc,
   evaluateLimit, evaluateSpreadsheet, linearReg, numericalSolve, oneVarStats,
   primeFactorize, recurringDecimal, solveInequality, solveLinearSystem, solvePolynomial, solveTVM
 } from "./core/solvers.ts";
+import { CONSTANT_GROUPS, CONVERSIONS, UNIT_GROUPS, convertUnit, searchElements } from "./core/lookup.ts";
 import {
   evalAtX, findIntersections, findZeros, sampleFunction, sampleParametric, samplePolar, tangentAt
 } from "./core/graphEngine.ts";
@@ -14,6 +15,8 @@ import {
   Editor, Row, cloneRow, deleteBack, insertTemplate, insertToken, isEmpty, moveLeft, moveRight,
   moveVertical, newEditor, renderResult, renderRow, serialize
 } from "./core/mathInput.ts";
+import { Lang, translate } from "./core/i18n.ts";
+import { KEY_CAPTIONS, TOPICS } from "./core/help.ts";
 
 // Safe Tauri invoke (works inside Tauri Windows app & degrades gracefully in browser preview)
 async function setNativeAlwaysOnTop(enabled: boolean) {
@@ -26,7 +29,7 @@ async function setNativeAlwaysOnTop(enabled: boolean) {
 type Mode =
   | "HOME" | "COMP" | "GRAPH" | "EQN" | "INEQ" | "VECTOR" | "MATRIX"
   | "STAT" | "DIST" | "CMPLX" | "TABLE" | "BASE-N" | "LIMIT" | "VERIF"
-  | "RATIO" | "MATHBOX" | "SHEET" | "TVM" | "CONST" | "CONV" | "VARS" | "CATALOG";
+  | "RATIO" | "MATHBOX" | "SHEET" | "TVM" | "CONST" | "CONV" | "ELEM" | "VARS" | "CATALOG";
 
 const HOME_MODES: { id: Mode; label: string }[] = [
   { id: "COMP", label: "COMP" }, { id: "GRAPH", label: "GRAPH" },
@@ -37,14 +40,18 @@ const HOME_MODES: { id: Mode; label: string }[] = [
   { id: "BASE-N", label: "BASE-N" }, { id: "LIMIT", label: "LIM" },
   { id: "VERIF", label: "VERIF" }, { id: "RATIO", label: "RATIO" },
   { id: "MATHBOX", label: "M.BOX" }, { id: "SHEET", label: "SHEET" },
-  { id: "TVM", label: "TVM" }
+  { id: "TVM", label: "TVM" }, { id: "ELEM", label: "ELEMENTS" },
+  { id: "CONST", label: "CONST" }, { id: "CONV", label: "CONVERT" }
 ];
+// Screens opened on top of the calculator; AC returns from them to COMP or CMPLX.
+const OVERLAYS: Mode[] = ["HOME", "CONST", "CONV", "ELEM", "VARS", "CATALOG"];
 
 type ThemeId = "flexio" | "white-red" | "white-blue" | "dark" | "custom";
 
 const state = {
   mode: "COMP" as Mode,
   prevMode: "COMP" as Mode,
+  lang: ((localStorage.getItem("CasioSim.lang") as Lang) || (navigator.language.startsWith("vi") ? "vi" : "en")) as Lang,
   theme: ((localStorage.getItem("CasioSim.theme.v2") as ThemeId) || "flexio") as ThemeId,
   customBody: localStorage.getItem("CasioSim.cBody") || "#f7f0f2",
   customKey: localStorage.getItem("CasioSim.cKey") || "#c72938",
@@ -54,6 +61,7 @@ const state = {
   isAlpha: false,
   isSto: false,
   isHyp: false,
+  isIns: false,
   angleUnit: "D" as AngleUnit,
   format: "Standard" as DisplayFormat,
   complexPolar: false,
@@ -61,16 +69,20 @@ const state = {
   ed: newEditor() as Editor,
   // True right after "=": the next key starts a new expression, as on a real calculator.
   fresh: false,
+  // Value of the expression on screen; null as soon as the expression is edited.
   lastVal: null as Complex | null,
+  pair: undefined as EvalContext["pair"],
   formatted: "0",
   error: null as string | null,
-  history: [] as { row: Row; val: Complex; formatted: string }[],
+  history: [] as { row: Row; val: Complex; pair: EvalContext["pair"]; formatted: string; cleared?: boolean }[],
   vars: { Ans: Complex.zero, PreAns: Complex.zero, M: Complex.zero, A: Complex.zero, B: Complex.zero, C: Complex.zero, D: Complex.zero, E: Complex.zero, F: Complex.zero, x: Complex.zero, y: Complex.zero, z: Complex.zero } as Record<string, Complex>,
 
   // SHIFT+SOLVE & CALC
   solvePrompt: null as null | "SOLVE" | "CALC",
   solveEq: "2^x + x = 10",
   solveInit: "2",
+  // False until the user types a value, so the first key replaces the suggested one.
+  solveTyped: false,
   solveOut: "",
   solveRes: "",
 
@@ -123,42 +135,145 @@ const state = {
   sheet: [["10", "20", "=A1+B1"], ["15", "25", "=A2+B2"], ["30", "40", "=A3+B3"], ["=SUM(A1:A3)", "=SUM(B1:B3)", "=MEAN(C1:C3)"], ["", "", ""]],
   sheetVal: [] as (number | null)[][],
   tvmTarget: "PMT" as "N" | "I%" | "PV" | "PMT" | "FV", tvmN: "60", tvmI: "6", tvmPV: "20000", tvmPMT: "0", tvmFV: "0", tvmPY: "12", tvmOut: "",
-  convIn: "100", convOut: ""
+  elemQuery: "",
+  helpOpen: false,
+  constGroup: -1, // -1 shows the category menu
+  convIn: "100", convGroup: -1, convFrom: 0, convTo: 0
 };
 
+const t = (s: string) => translate(state.lang, s);
+const nameOf = (o: { en: string; vi: string }) => o[state.lang];
 const exprText = () => serialize(state.ed.root);
 const clearExpr = () => { state.ed = newEditor(); };
+const calcMode = (): Mode =>
+  state.mode === "CMPLX" || (OVERLAYS.includes(state.mode) && state.prevMode === "CMPLX") ? "CMPLX" : "COMP";
+const fmt = (v: Complex) => v.format(state.format, calcMode() === "CMPLX" && state.complexPolar, state.angleUnit);
+
+function showVal() {
+  const p = state.pair;
+  if (p) {
+    const [a, b] = p.name === "Pol" ? ["r", "θ"] : ["x", "y"];
+    state.formatted = `${a}=${fmt(new Complex(p.a))}, ${b}=${fmt(new Complex(p.b))}`;
+  } else if (state.lastVal) state.formatted = fmt(state.lastVal);
+}
+
+function clearFlags() {
+  state.isShift = false; state.isAlpha = false; state.isSto = false; state.isHyp = false; state.isIns = false;
+}
+
+// The expression changed, so the previous result no longer belongs to it.
+function clearResult() {
+  state.lastVal = null; state.pair = undefined; state.formatted = "0"; state.error = null; state.fresh = false;
+}
+
+// AC / ON / Esc. Variables, Ans, settings and data typed into the other modes are kept.
+function resetCalc() {
+  state.mode = calcMode();
+  clearExpr(); clearResult(); clearFlags();
+  state.solvePrompt = null; state.solveOut = ""; state.solveRes = "";
+  state.history.forEach(h => { h.cleared = true; });
+  render();
+}
+
+function recall(h: (typeof state.history)[number]) {
+  state.ed = newEditor(cloneRow(h.row));
+  clearResult();
+  state.lastVal = h.val; state.pair = h.pair; state.formatted = h.formatted;
+}
+
+// What STO, M+ and FACT act on: the expression on screen, or Ans when it is empty. Null on error.
+function currentValue(): Complex | null {
+  if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
+  return state.error ? null : state.lastVal ?? state.vars.Ans;
+}
+
+function pressDel() {
+  if (state.solvePrompt) { state.solveTyped = true; state.solveInit = state.solveInit.replace(/([a-zA-Z⁻¹]+\(|PreAns|Ans|.)$/u, ""); }
+  else { deleteBack(state.ed); clearResult(); }
+  clearFlags();
+  render();
+}
+
+function pressVertical(dir: "up" | "down") {
+  const moved = !state.fresh && moveVertical(state.ed, dir);
+  state.fresh = false;
+  if (!moved && dir === "up" && state.history.length) recall(state.history[state.history.length - 1]);
+  if (!moved && dir === "down") { clearExpr(); clearResult(); }
+  render();
+}
+
+function openSolve(kind: "SOLVE" | "CALC") {
+  state.solveEq = exprText() || (kind === "SOLVE" ? "2^x + x = 10" : "x^2 + 3x - 1");
+  state.solvePrompt = kind; state.solveTyped = false; state.solveOut = ""; state.solveRes = "";
+  state.mode = "COMP"; clearFlags();
+  render();
+}
+
+// CONST and CONV menus: a category, then an item, each picked by its key.
+const MENU_KEYS = [..."123456789ABCDEFMx"];
+const inMenu = () => state.mode === "CONST" || state.mode === "CONV";
+
+function pick(key: string) {
+  const i = MENU_KEYS.indexOf(key);
+  if (state.mode === "CONST") {
+    const item = CONSTANT_GROUPS[state.constGroup]?.items[i];
+    if (item) { state.mode = calcMode(); insert(item.sym, `(${item.val})`); return; }
+    if (state.constGroup < 0 && CONSTANT_GROUPS[i]) state.constGroup = i;
+  } else {
+    const cmd = UNIT_GROUPS[state.convGroup]?.cmds[i];
+    if (cmd) { state.mode = calcMode(); insert(cmd); return; }
+    if (state.convGroup < 0 && UNIT_GROUPS[i]) {
+      const { units, cmds } = UNIT_GROUPS[i];
+      state.convGroup = i;
+      [state.convFrom, state.convTo] = cmds[0].split("▸").map(sym => units.findIndex(u => u.sym === sym));
+    }
+  }
+  clearFlags();
+  render();
+}
+
+function pressLeft() {
+  if (inMenu()) state.constGroup = state.convGroup = -1;
+  else { state.fresh = false; moveLeft(state.ed); }
+  render();
+}
 
 // Each call types one key: a token string, or a natural-display template.
-function insert(txt: string | { tpl: "frac" | "sqrt" | "pow"; before?: string }) {
+function insert(txt: string | { tpl: "frac" | "sqrt" | "pow"; before?: string }, value?: string) {
   if (state.mode !== "COMP" && state.mode !== "CMPLX") {
-    if (state.mode === "HOME") state.mode = "COMP";
-    else return;
+    if (state.mode === "HOME") state.mode = calcMode();
+    else { if (inMenu() && typeof txt === "string") pick(txt); return; }
   }
-  state.solvePrompt = null;
-  state.error = null;
-  if (state.fresh) { state.fresh = false; clearExpr(); }
+  if (state.solvePrompt) {
+    const s = typeof txt === "string" ? txt : (txt.before ?? "") + { frac: "/", sqrt: "√(", pow: "^" }[txt.tpl];
+    state.solveInit = (state.solveTyped ? state.solveInit : "") + s;
+    state.solveTyped = true;
+    clearFlags();
+    render();
+    return;
+  }
+  if (state.fresh) clearExpr();
   const lead = typeof txt === "string" ? txt : txt.tpl === "pow" && !txt.before ? "^" : "";
-  if (isEmpty(state.ed) && state.lastVal && ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P"].includes(lead)) {
+  if (isEmpty(state.ed) && state.lastVal && ["+", "−", "-", "×", "÷", "^", "²", "³", "⁻¹", "!", "%", "C", "P", ...CONVERSIONS.map(c => c.name)].includes(lead)) {
     insertToken(state.ed, "Ans");
   }
-  if (typeof txt === "string") insertToken(state.ed, txt);
+  if (typeof txt === "string") insertToken(state.ed, txt, value);
   else {
     if (txt.before) insertToken(state.ed, txt.before);
-    insertTemplate(state.ed, txt.tpl);
+    insertTemplate(state.ed, txt.tpl, state.isIns);
   }
-  state.isShift = false; state.isAlpha = false; state.isSto = false; state.isHyp = false;
+  clearResult();
+  clearFlags();
   render();
 }
 
 function storeToVar(name: string) {
-  if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
-  const val = state.lastVal ?? state.vars.Ans ?? Complex.zero;
-  state.vars[name] = val;
-  state.formatted = `${val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit)} → ${name}`;
-  state.isSto = false;
-  state.isShift = false;
-  state.isAlpha = false;
+  const val = currentValue();
+  if (val) {
+    state.vars[name] = val;
+    state.formatted = `${fmt(val)} → ${name}`;
+  }
+  clearFlags();
   render();
 }
 
@@ -167,15 +282,21 @@ function evalCurrent() {
   if (!s) return;
   state.error = null;
   try {
-    const val = evaluateExpr(s, { angleUnit: state.angleUnit, complexMode: state.mode === "CMPLX", variables: state.vars });
+    const ctx: EvalContext = { angleUnit: state.angleUnit, complexMode: calcMode() === "CMPLX", variables: state.vars };
+    const val = evaluateExpr(s, ctx);
+    if (ctx.pair) { state.vars.x = new Complex(ctx.pair.a); state.vars.y = new Complex(ctx.pair.b); }
+    state.pair = ctx.pair && /^(Pol|Rec)\(/.test(s) && ctx.pair.a === val.re ? ctx.pair : undefined;
     state.vars.PreAns = state.vars.Ans;
     state.vars.Ans = val;
     state.lastVal = val;
-    state.formatted = val.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit);
-    state.history.push({ row: cloneRow(state.ed.root), val, formatted: state.formatted });
+    showVal();
+    // 5cm▸in reads 1.968503937, not 250/127; S⇔D still gives the fraction
+    if (s.includes("▸") && state.format === "Standard") state.formatted = val.format("Decimal");
+    state.history.push({ row: cloneRow(state.ed.root), val, pair: state.pair, formatted: state.formatted });
     state.fresh = true;
     if (state.history.length > 30) state.history.shift();
   } catch (e: any) {
+    clearResult();
     state.error = String(e?.message ?? "Math ERROR").split(":")[0];
     state.formatted = "";
   }
@@ -184,7 +305,8 @@ function evalCurrent() {
 
 function runSolve() {
   try {
-    const g = evaluateReal(state.solveInit || "0");
+    const g = evaluateReal(state.solveInit || "0", { angleUnit: state.angleUnit, complexMode: false, variables: state.vars });
+    state.pair = undefined;
     if (state.solvePrompt === "SOLVE") {
       const r = numericalSolve(state.solveEq, g, state.angleUnit, state.vars);
       state.vars.x = new Complex(r.x);
@@ -200,7 +322,9 @@ function runSolve() {
       state.solveOut = `Result = ${v.format(state.format)}`;
       state.solveRes = "";
     }
+    showVal();
   } catch (e: any) {
+    clearResult();
     state.solveOut = String(e?.message ?? "Can't Solve");
     state.solveRes = "";
   }
@@ -215,7 +339,13 @@ function solveEqMode() {
       const coeffs = state.polyC.slice(0, deg + 1).map(s => evaluateReal(s || "0"));
       const res = solvePolynomial(coeffs);
       state.eqRoots = res.roots;
-      res.roots.forEach((r, i) => state.eqOut.push(`x${i + 1} = ${r.format(state.format)}`));
+      const shown = res.roots.map(r => r.format(state.format));
+      shown.forEach((s, i) => {
+        if (s === shown[i - 1]) return;
+        const names = shown.slice(i).findIndex(t => t !== s);
+        const n = names < 0 ? shown.length - i : names;
+        state.eqOut.push(`${Array.from({ length: n }, (_, k) => `x${i + k + 1}`).join(" = ")} = ${s}`);
+      });
       if (res.vertex) state.eqOut.push(`${res.vertex.isMin ? "Min" : "Max"} (${formatNumber(res.vertex.x, state.format)}, ${formatNumber(res.vertex.y, state.format)})`);
     } else {
       const n = Number(state.eqSub.slice(5));
@@ -251,8 +381,9 @@ function runMatrix() {
 }
 
 function openMode(m: Mode) {
-  if (!["HOME", "CONST", "CONV", "VARS", "CATALOG"].includes(state.mode)) state.prevMode = state.mode;
-  state.mode = m; state.isShift = false; state.isAlpha = false; state.solvePrompt = null;
+  if (!OVERLAYS.includes(state.mode)) state.prevMode = state.mode;
+  state.mode = m; clearFlags(); state.solvePrompt = null;
+  state.constGroup = state.convGroup = -1;
   if (m === "EQN" && !state.eqOut.length) solveEqMode();
   else if (m === "MATRIX" && !state.matOut.length) runMatrix();
   else if (m === "SHEET" && !state.sheetVal.length) state.sheetVal = evaluateSpreadsheet(state.sheet);
@@ -351,36 +482,76 @@ function drawGraphCanvas(canvas: HTMLCanvasElement) {
   }
 }
 
+// The guide opens at the topic of the screen it was called from.
+function renderHelp(): string {
+  const here = state.solvePrompt ? "SOLVE" : state.mode === "COMP" && isEmpty(state.ed) ? "HOME" : state.mode;
+  return `
+    <div class="help" role="dialog" aria-label="${t("Guide")}">
+      <div class="help-head"><b>${t("Guide")}</b><button class="lcd-btn" id="helpClose">${t("Close")}</button></div>
+      ${TOPICS.map(topic => `
+        <details ${topic.id === here ? "open" : ""} data-topic="${topic.id}">
+          <summary>${nameOf(topic)}</summary>
+          ${(topic.examples ?? []).map(ex => `
+            <div class="help-ex">
+              <span>${nameOf(ex)}</span>
+              <div>${ex.keys.split(" ").map(k => `<kbd>${KEY_CAPTIONS[k] ?? k}</kbd>`).join("")}<b>→ ${t(ex.out)}</b></div>
+            </div>`).join("")}
+          ${(topic.notes ?? []).map(n => `<p>${nameOf(n)}</p>`).join("")}
+        </details>`).join("")}
+    </div>`;
+}
+
+const renderElements = () => searchElements(state.elemQuery).map(e =>
+  `<button class="look-row" data-ins="(${e.mass})"><b>${e.z} ${e.symbol}</b><span>${nameOf(e)}</span><span class="look-val">${e.unstable ? `[${e.mass}]` : e.mass}</span></button>`
+).join("") || t("Not found");
+
+const renderCategories = (groups: { en: string; vi: string }[]) =>
+  `<div class="mode-grid menu-grid">${groups.map((g, i) => `<button class="mode-tile" data-pick="${i + 1}"><small>${i + 1}</small> ${nameOf(g)}</button>`).join("")}</div>`;
+const backButton = (title: string) =>
+  `<div class="lcd-row"><button class="lcd-btn sec" id="menuBack" title="${t("Back")}">◀</button><b>${title}</b></div>`;
+
+const unitSelect = (id: "convFrom" | "convTo") =>
+  `<select class="lcd-select" id="${id}">${UNIT_GROUPS[state.convGroup].units.map((u, i) => `<option value="${i}" ${i === state[id] ? "selected" : ""}>${u.sym}</option>`).join("")}</select>`;
+
+function convValue(): number | null {
+  const { units } = UNIT_GROUPS[state.convGroup];
+  try { return convertUnit(evaluateReal(state.convIn), units[state.convFrom], units[state.convTo]); } catch { return null; }
+}
+function convText(): string {
+  const v = convValue();
+  return v === null ? "—" : `= ${new Complex(v).format("Decimal")} ${UNIT_GROUPS[state.convGroup].units[state.convTo].sym}`;
+}
+
 function renderLCDContent(): string {
   if (state.mode === "HOME") {
     return `
       <div class="lcd-row" style="margin-bottom:6px">
-        <b>Theme:</b>
+        <b>${t("Theme:")}</b>
         <select class="lcd-select" id="themeSel">
-          <option value="flexio" ${state.theme === "flexio" ? "selected" : ""}>Flexio White</option>
-          <option value="white-red" ${state.theme === "white-red" ? "selected" : ""}>T1 Red & White</option>
-          <option value="white-blue" ${state.theme === "white-blue" ? "selected" : ""}>White & Blue</option>
-          <option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark Charcoal</option>
-          <option value="custom" ${state.theme === "custom" ? "selected" : ""}>Custom...</option>
+          <option value="flexio" ${state.theme === "flexio" ? "selected" : ""}>${t("Flexio White")}</option>
+          <option value="white-red" ${state.theme === "white-red" ? "selected" : ""}>${t("T1 Red & White")}</option>
+          <option value="white-blue" ${state.theme === "white-blue" ? "selected" : ""}>${t("White & Blue")}</option>
+          <option value="dark" ${state.theme === "dark" ? "selected" : ""}>${t("Dark Charcoal")}</option>
+          <option value="custom" ${state.theme === "custom" ? "selected" : ""}>${t("Custom...")}</option>
         </select>
         ${state.theme === "custom" ? `
-          <input type="color" id="cBody" value="${state.customBody}" title="Body" style="width:22px;height:18px;border:none;padding:0"/>
-          <input type="color" id="cKey" value="${state.customKey}" title="Keys" style="width:22px;height:18px;border:none;padding:0"/>
+          <input type="color" id="cBody" value="${state.customBody}" title="${t("Body")}" style="width:22px;height:18px;border:none;padding:0"/>
+          <input type="color" id="cKey" value="${state.customKey}" title="${t("Keys")}" style="width:22px;height:18px;border:none;padding:0"/>
           <input type="color" id="cAcc" value="${state.customAccent}" title="DEL/AC" style="width:22px;height:18px;border:none;padding:0"/>` : ""}
       </div>
-      <div class="mode-grid">${HOME_MODES.map(m => `<button class="mode-tile" data-open="${m.id}">${m.label}</button>`).join("")}</div>`;
+      <div class="mode-grid">${HOME_MODES.map(m => `<button class="mode-tile" data-open="${m.id}">${t(m.label)}</button>`).join("")}</div>`;
   }
   if (state.mode === "COMP" || state.mode === "CMPLX") {
     if (state.solvePrompt) {
       const isS = state.solvePrompt === "SOLVE";
       return `
-        <div class="lcd-row"><b>${isS ? "SHIFT SOLVE" : "CALC X"}</b><button class="lcd-btn sec" style="margin-left:auto" id="closeSolve">Close</button></div>
-        <div class="lcd-row"><span>${isS ? "Eq:" : "Expr:"}</span><input class="lcd-input" id="solveEqIn" value="${state.solveEq}"/></div>
-        <div class="lcd-row"><span>${isS ? "Init X:" : "X ="}</span><input class="lcd-input" style="max-width:75px" id="solveInitIn" value="${state.solveInit}"/><button class="lcd-btn" id="doSolve">${isS ? "SOLVE (=)" : "CALC (=)"}</button></div>
-        <div style="margin-top:6px;font-size:15px;font-weight:800">${state.solveOut}</div>
+        <div class="lcd-row"><b>${t(isS ? "SHIFT SOLVE" : "CALC X")}</b><button class="lcd-btn sec" style="margin-left:auto" id="closeSolve">${t("Close")}</button></div>
+        <div class="lcd-row"><span>${t(isS ? "Eq:" : "Expr:")}</span><input class="lcd-input" id="solveEqIn" value="${state.solveEq}"/></div>
+        <div class="lcd-row"><span>${t(isS ? "Init X:" : "X =")}</span><input class="lcd-input" style="max-width:75px" id="solveInitIn" value="${state.solveInit}"/><button class="lcd-btn" id="doSolve">${t(isS ? "SOLVE (=)" : "CALC (=)")}</button></div>
+        <div class="solve-out" style="margin-top:6px;font-size:15px;font-weight:800">${t(state.solveOut)}</div>
         <div style="font-size:10.5px;color:var(--lcd-muted)">${state.solveRes}</div>`;
     }
-    const hist = state.history.slice(-2).map((h, i) => `<div class="hist-row" data-hist="${state.history.length - Math.min(2, state.history.length) + i}"><span>${renderRow(h.row)}</span><span>= ${renderResult(h.formatted)}</span></div>`).join("");
+    const hist = state.history.map((h, i) => ({ h, i })).filter(({ h }) => !h.cleared).slice(-2).map(({ h, i }) => `<div class="hist-row" data-hist="${i}"><span>${renderRow(h.row)}</span><span>= ${renderResult(h.formatted)}</span></div>`).join("");
     return `
       ${hist ? `<div class="calc-history">${hist}</div>` : ""}
       <div class="calc-expr">${renderRow(state.ed.root, state.ed)}</div>
@@ -390,7 +561,7 @@ function renderLCDContent(): string {
           <button class="mini-chip" id="btnDivR">÷R</button>
           <button class="mini-chip" id="btnRec">0.(x)</button>
         </div>
-        <div class="calc-ans">${state.error ?? renderResult(state.formatted || "0")}</div>
+        <div class="calc-ans">${state.error ? t(state.error) : renderResult(t(state.formatted || "0"))}</div>
       </div>`;
   }
   if (state.mode === "GRAPH") {
@@ -398,11 +569,11 @@ function renderLCDContent(): string {
       return `
         <div class="lcd-row">
           <select class="lcd-select" id="gModeSel">
-            <option value="Func" ${state.graphMode === "Func" ? "selected" : ""}>Func (Y=)</option>
-            <option value="Param" ${state.graphMode === "Param" ? "selected" : ""}>Param (X(t),Y(t))</option>
-            <option value="Polar" ${state.graphMode === "Polar" ? "selected" : ""}>Polar (r(θ))</option>
+            <option value="Func" ${state.graphMode === "Func" ? "selected" : ""}>${t("Func (Y=)")}</option>
+            <option value="Param" ${state.graphMode === "Param" ? "selected" : ""}>${t("Param (X(t),Y(t))")}</option>
+            <option value="Polar" ${state.graphMode === "Polar" ? "selected" : ""}>${t("Polar (r(θ))")}</option>
           </select>
-          <button class="lcd-btn" style="margin-left:auto" id="gPlotBtn">Plot</button>
+          <button class="lcd-btn" style="margin-left:auto" id="gPlotBtn">${t("Plot")}</button>
         </div>
         ${state.graphMode === "Func" ? state.graphFuncs.map((f, i) => `
           <div class="lcd-row">
@@ -411,9 +582,9 @@ function renderLCDContent(): string {
             <input class="lcd-input" data-gf-expr="${i}" value="${f.expr}"/>
           </div>`).join("") + `
           <div class="lcd-row" style="font-size:10px">
-            <label><input type="checkbox" id="gTan" ${state.showTangent ? "checked" : ""}/> Tangent</label>
-            <label><input type="checkbox" id="gShade" ${state.showShade ? "checked" : ""}/> Shade ∫</label>
-            <label><input type="checkbox" id="gSplit" ${state.splitTable ? "checked" : ""}/> G-T Split</label>
+            <label><input type="checkbox" id="gTan" ${state.showTangent ? "checked" : ""}/> ${t("Tangent")}</label>
+            <label><input type="checkbox" id="gShade" ${state.showShade ? "checked" : ""}/> ${t("Shade ∫")}</label>
+            <label><input type="checkbox" id="gSplit" ${state.splitTable ? "checked" : ""}/> ${t("G-T Split")}</label>
           </div>` :
           state.graphMode === "Param" ? `
           <div class="lcd-row"><b>X(t)=</b><input class="lcd-input" id="gPX" value="${state.paramX}"/></div>
@@ -424,11 +595,11 @@ function renderLCDContent(): string {
       `;
     }
     const active = state.graphFuncs.filter(f => f.on && f.expr.trim());
-    let botInfo = "Drag: Pan · Wheel: Zoom";
+    let botInfo = t("Drag: Pan · Wheel: Zoom");
     if (state.traceOn && state.graphMode === "Func" && active.length) {
       const fn = active[state.traceIdx % active.length];
       const ty = evalAtX(fn.expr, state.traceX, "R");
-      botInfo = `TRACE ${fn.name}: X=${formatDecimal(state.traceX, 5)}, Y=${ty !== null ? formatDecimal(ty, 5) : "undef"}`;
+      botInfo = `${t("TRACE")} ${fn.name}: X=${formatDecimal(state.traceX, 5)}, Y=${ty !== null ? formatDecimal(ty, 5) : t("undef")}`;
     }
     const gtRows = state.splitTable && state.graphMode === "Func" && active[0]
       ? Array.from({ length: 11 }, (_, i) => {
@@ -440,7 +611,7 @@ function renderLCDContent(): string {
       <div class="graph-wrap">
         <canvas class="graph-canvas" id="gCanvas"></canvas>
         <div class="graph-overlay-top">
-          <span style="background:rgba(20,90,180,0.85);color:#fff;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700">${state.graphMode}</span>
+          <span style="background:rgba(20,90,180,0.85);color:#fff;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700">${t(state.graphMode)}</span>
           <div style="display:flex;gap:3px">
             <button class="lcd-btn sec" id="gZIn">+</button>
             <button class="lcd-btn sec" id="gZOut">−</button>
@@ -460,23 +631,23 @@ function renderLCDContent(): string {
     return `
       <div class="lcd-row">
         <select class="lcd-select" id="eqSubSel">
-          ${["simul2", "simul3", "simul4", "poly2", "poly3", "poly4"].map(v => `<option value="${v}" ${state.eqSub === v ? "selected" : ""}>${v.toUpperCase()}</option>`).join("")}
+          ${["simul2", "simul3", "simul4", "poly2", "poly3", "poly4"].map(v => `<option value="${v}" ${state.eqSub === v ? "selected" : ""}>${t(v.toUpperCase())}</option>`).join("")}
         </select>
-        <button class="lcd-btn" id="eqSolveBtn">Solve</button>
-        <button class="lcd-btn sec" id="eqStoBtn">STO A..D</button>
+        <button class="lcd-btn" id="eqSolveBtn">${t("Solve")}</button>
+        <button class="lcd-btn sec" id="eqStoBtn">${t("STO A..D")}</button>
       </div>
       ${fields}
-      <div style="margin-top:4px;font-size:11.5px;font-weight:700">${state.eqOut.join("<br/>")}</div>`;
+      <div style="margin-top:4px;font-size:11.5px;font-weight:700">${state.eqOut.map(t).join("<br/>")}</div>`;
   }
   if (state.mode === "INEQ") {
     return `
       <div class="lcd-row">
-        <select class="lcd-select" id="ineqDegSel"><option value="2" ${state.ineqDeg === 2 ? "selected" : ""}>Deg 2</option><option value="3" ${state.ineqDeg === 3 ? "selected" : ""}>Deg 3</option></select>
+        <select class="lcd-select" id="ineqDegSel"><option value="2" ${state.ineqDeg === 2 ? "selected" : ""}>${t("Deg 2")}</option><option value="3" ${state.ineqDeg === 3 ? "selected" : ""}>${t("Deg 3")}</option></select>
         <select class="lcd-select" id="ineqSignSel">${[">", "<", "≥", "≤"].map(s => `<option value="${s}" ${state.ineqSign === s ? "selected" : ""}>${s} 0</option>`).join("")}</select>
-        <button class="lcd-btn" id="ineqRun">Solve</button>
+        <button class="lcd-btn" id="ineqRun">${t("Solve")}</button>
       </div>
       <div class="lcd-row">${Array.from({ length: state.ineqDeg + 1 }, (_, i) => `<input class="lcd-input" data-ineq="${i}" value="${state.ineqC[i]}"/>`).join("")}</div>
-      <div style="margin-top:6px;font-size:12.5px;font-weight:800">${state.ineqOut}</div>`;
+      <div style="margin-top:6px;font-size:12.5px;font-weight:800">${t(state.ineqOut)}</div>`;
   }
   if (state.mode === "VECTOR") {
     const d = state.vec3D ? 3 : 2;
@@ -486,11 +657,11 @@ function renderLCDContent(): string {
         <select class="lcd-select" id="vecOpSel">
           ${[["add", "A+B"], ["sub", "A−B"], ["dot", "A·B"], ["cross", "A×B"], ["mag", "|A|"], ["ang", "∠(A,B)"]].map(([v, l]) => `<option value="${v}" ${state.vecOp === v ? "selected" : ""}>${l}</option>`).join("")}
         </select>
-        <button class="lcd-btn" id="vecRun">Calc</button>
+        <button class="lcd-btn" id="vecRun">${t("Calc")}</button>
       </div>
       <div class="lcd-row"><b>A:</b>${Array.from({ length: d }, (_, i) => `<input class="lcd-input" data-va="${i}" value="${state.vecA[i]}"/>`).join("")}</div>
       <div class="lcd-row"><b>B:</b>${Array.from({ length: d }, (_, i) => `<input class="lcd-input" data-vb="${i}" value="${state.vecB[i]}"/>`).join("")}</div>
-      <div style="margin-top:4px;font-size:13px;font-weight:800">${state.vecOut}</div>`;
+      <div style="margin-top:4px;font-size:13px;font-weight:800">${t(state.vecOut)}</div>`;
   }
   if (state.mode === "MATRIX") {
     const n = state.matN;
@@ -502,41 +673,41 @@ function renderLCDContent(): string {
         <select class="lcd-select" id="matOpSel">
           ${[["add", "A+B"], ["sub", "A−B"], ["mul", "A×B"], ["det", "det(A)"], ["inv", "A⁻¹"], ["trans", "Aᵀ"], ["rref", "rref(A)"], ["rank", "rank(A)"]].map(([v, l]) => `<option value="${v}" ${state.matOp === v ? "selected" : ""}>${l}</option>`).join("")}
         </select>
-        <button class="lcd-btn" id="matRun">Calc</button>
+        <button class="lcd-btn" id="matRun">${t("Calc")}</button>
       </div>
       <div style="display:flex;gap:6px"><div style="flex:1"><b>A</b>${gridHtml("ma", state.matA)}</div>${["add", "sub", "mul"].includes(state.matOp) ? `<div style="flex:1"><b>B</b>${gridHtml("mb", state.matB)}</div>` : ""}</div>
-      <div style="margin-top:4px;font-size:10.5px;font-weight:700">${state.matOut.join("<br/>")}</div>`;
+      <div style="margin-top:4px;font-size:10.5px;font-weight:700">${state.matOut.map(t).join("<br/>")}</div>`;
   }
   if (state.mode === "STAT") {
     return `
       <div class="lcd-row">
-        <select class="lcd-select" id="statType"><option value="1" ${!state.stat2Var ? "selected" : ""}>1-Var</option><option value="2" ${state.stat2Var ? "selected" : ""}>A+BX Reg</option></select>
-        <button class="lcd-btn" id="statRun">Calc</button>
+        <select class="lcd-select" id="statType"><option value="1" ${!state.stat2Var ? "selected" : ""}>${t("1-Var")}</option><option value="2" ${state.stat2Var ? "selected" : ""}>${t("A+BX Reg")}</option></select>
+        <button class="lcd-btn" id="statRun">${t("Calc")}</button>
       </div>
       <div class="lcd-row"><b>X:</b><input class="lcd-input" id="statXIn" value="${state.statX}"/></div>
       ${state.stat2Var ? `<div class="lcd-row"><b>Y:</b><input class="lcd-input" id="statYIn" value="${state.statY}"/></div>` : ""}
-      <div style="font-size:10.5px;font-weight:700">${state.statOut.join("<br/>")}</div>`;
+      <div style="font-size:10.5px;font-weight:700">${state.statOut.map(t).join("<br/>")}</div>`;
   }
   if (state.mode === "DIST") {
     return `
       <div class="lcd-row">
         <select class="lcd-select" id="distSel">
-          ${[["normalPD", "Normal PD"], ["normalCD", "Normal CD"], ["invNorm", "InvNorm"], ["binomPD", "Binom PD"], ["binomCD", "Binom CD"], ["poisPD", "Poisson PD"], ["poisCD", "Poisson CD"]].map(([v, l]) => `<option value="${v}" ${state.distType === v ? "selected" : ""}>${l}</option>`).join("")}
+          ${[["normalPD", "Normal PD"], ["normalCD", "Normal CD"], ["invNorm", "InvNorm"], ["binomPD", "Binom PD"], ["binomCD", "Binom CD"], ["poisPD", "Poisson PD"], ["poisCD", "Poisson CD"]].map(([v, l]) => `<option value="${v}" ${state.distType === v ? "selected" : ""}>${t(l)}</option>`).join("")}
         </select>
-        <button class="lcd-btn" id="distRun">Calc</button>
+        <button class="lcd-btn" id="distRun">${t("Calc")}</button>
       </div>
       <div class="lcd-row">
-        <input class="lcd-input" id="dp1" value="${state.distP1}" title="x/Lo/k/Area"/>
-        <input class="lcd-input" id="dp2" value="${state.distP2}" title="Hi/n/λ"/>
+        <input class="lcd-input" id="dp1" value="${state.distP1}" title="${t("x/Lo/k/Area")}"/>
+        <input class="lcd-input" id="dp2" value="${state.distP2}" title="${t("Hi/n/λ")}"/>
         <input class="lcd-input" id="dp3" value="${state.distP3}" title="μ/p"/>
         <input class="lcd-input" id="dp4" value="${state.distP4}" title="σ"/>
       </div>
-      <div style="margin-top:6px;font-size:16px;font-weight:800">${state.distOut}</div>`;
+      <div style="margin-top:6px;font-size:16px;font-weight:800">${t(state.distOut)}</div>`;
   }
   if (state.mode === "TABLE") {
     return `
-      <div class="lcd-row"><b>f(x)=</b><input class="lcd-input" id="tFx" value="${state.tblFx}"/><button class="lcd-btn" id="tRun">Run</button></div>
-      <div class="lcd-row"><span>Start</span><input class="lcd-input" id="tS" value="${state.tblStart}"/><span>End</span><input class="lcd-input" id="tE" value="${state.tblEnd}"/><span>Step</span><input class="lcd-input" id="tSt" value="${state.tblStep}"/></div>
+      <div class="lcd-row"><b>f(x)=</b><input class="lcd-input" id="tFx" value="${state.tblFx}"/><button class="lcd-btn" id="tRun">${t("Run")}</button></div>
+      <div class="lcd-row"><span>${t("Start")}</span><input class="lcd-input" id="tS" value="${state.tblStart}"/><span>${t("End")}</span><input class="lcd-input" id="tE" value="${state.tblEnd}"/><span>${t("Step")}</span><input class="lcd-input" id="tSt" value="${state.tblStep}"/></div>
       <div style="font-size:10.5px">${state.tblRows.map(r => `<div style="display:flex;justify-content:space-between"><span>${r.x}</span><b>${r.y}</b></div>`).join("")}</div>`;
   }
   if (state.mode === "BASE-N") {
@@ -556,10 +727,10 @@ function renderLCDContent(): string {
       <div class="lcd-row"><b>lim</b>
         <select class="lcd-select" id="lDir">${[["both", "x→a"], ["right", "x→a⁺"], ["left", "x→a⁻"], ["+inf", "x→+∞"], ["-inf", "x→−∞"]].map(([v, l]) => `<option value="${v}" ${state.limDir === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         <input class="lcd-input" style="max-width:55px" id="lTgt" value="${state.limTarget}"/>
-        <button class="lcd-btn" id="lRun">Calc</button>
+        <button class="lcd-btn" id="lRun">${t("Calc")}</button>
       </div>
       <div class="lcd-row"><b>f(x)=</b><input class="lcd-input" id="lExpr" value="${state.limExpr}"/></div>
-      <div style="margin-top:6px;font-size:17px;font-weight:800">${state.limOut}</div>`;
+      <div style="margin-top:6px;font-size:17px;font-weight:800">${t(state.limOut)}</div>`;
   }
   if (state.mode === "VERIF") {
     return `
@@ -569,32 +740,32 @@ function renderLCDContent(): string {
         <input class="lcd-input" id="vR" value="${state.verRhs}"/>
         <button class="lcd-btn" id="vRun">=</button>
       </div>
-      <div style="margin-top:8px;font-size:18px;font-weight:900">${state.verOut}</div>`;
+      <div style="margin-top:8px;font-size:18px;font-weight:900">${t(state.verOut)}</div>`;
   }
   if (state.mode === "RATIO") {
     return `
       <div class="lcd-row">
         <select class="lcd-select" id="rType"><option value="1" ${state.ratRight ? "selected" : ""}>A:B = C:X</option><option value="0" ${!state.ratRight ? "selected" : ""}>A:B = X:D</option></select>
-        <button class="lcd-btn" id="rRun">Solve</button>
+        <button class="lcd-btn" id="rRun">${t("Solve")}</button>
       </div>
       <div class="lcd-row">
         <input class="lcd-input" id="rA" value="${state.ratA}"/><span>:</span><input class="lcd-input" id="rB" value="${state.ratB}"/><span>=</span><input class="lcd-input" id="rCD" value="${state.ratCD}"/>
       </div>
-      <div style="margin-top:6px;font-size:16px;font-weight:800">${state.ratOut}</div>`;
+      <div style="margin-top:6px;font-size:16px;font-weight:800">${t(state.ratOut)}</div>`;
   }
   if (state.mode === "MATHBOX") {
     return `
       <div class="lcd-row">
-        <select class="lcd-select" id="mbType"><option value="1" ${state.mbDice ? "selected" : ""}>Dice</option><option value="0" ${!state.mbDice ? "selected" : ""}>Coin</option></select>
+        <select class="lcd-select" id="mbType"><option value="1" ${state.mbDice ? "selected" : ""}>${t("Dice")}</option><option value="0" ${!state.mbDice ? "selected" : ""}>${t("Coin")}</option></select>
         <select class="lcd-select" id="mbQty">${[1, 2, 3].map(k => `<option value="${k}" ${state.mbQty === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         <input class="lcd-input" style="max-width:55px" id="mbN" value="${state.mbN}"/>
-        <button class="lcd-btn" id="mbRun">Roll</button>
+        <button class="lcd-btn" id="mbRun">${t("Roll")}</button>
       </div>
-      <div style="font-size:10px;font-weight:700">${state.mbOut.join("<br/>")}</div>`;
+      <div style="font-size:10px;font-weight:700">${state.mbOut.map(t).join("<br/>")}</div>`;
   }
   if (state.mode === "SHEET") {
     return `
-      <div class="lcd-row"><b>SHEET (=A1+B1, =SUM, =MEAN)</b><button class="lcd-btn" style="margin-left:auto" id="shRun">Eval</button></div>
+      <div class="lcd-row"><b>${t("SHEET (=A1+B1, =SUM, =MEAN)")}</b><button class="lcd-btn" style="margin-left:auto" id="shRun">${t("Eval")}</button></div>
       ${state.sheet.map((row, r) => `<div class="lcd-row" style="margin-bottom:2px"><b style="width:14px">${r + 1}</b>${row.map((cell, c) => {
         const v = state.sheetVal[r]?.[c];
         return `<div style="flex:1"><input class="lcd-input" style="width:100%" data-sh="${r}_${c}" value="${cell}"/>${cell.startsWith("=") && v !== null && v !== undefined ? `<div style="font-size:8.5px;text-align:right">→ ${formatDecimal(v, 5)}</div>` : ""}</div>`;
@@ -602,28 +773,39 @@ function renderLCDContent(): string {
   }
   if (state.mode === "TVM") {
     return `
-      <div class="lcd-row"><b>Solve:</b>
+      <div class="lcd-row"><b>${t("Solve:")}</b>
         <select class="lcd-select" id="tvmT">${["N", "I%", "PV", "PMT", "FV"].map(t => `<option value="${t}" ${state.tvmTarget === t ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <button class="lcd-btn" style="margin-left:auto" id="tvmRun">Solve</button>
+        <button class="lcd-btn" style="margin-left:auto" id="tvmRun">${t("Solve")}</button>
       </div>
       <div class="lcd-row"><span>N</span><input class="lcd-input" id="tvmN" value="${state.tvmN}"/><span>I%</span><input class="lcd-input" id="tvmI" value="${state.tvmI}"/><span>P/Y</span><input class="lcd-input" id="tvmPY" value="${state.tvmPY}"/></div>
       <div class="lcd-row"><span>PV</span><input class="lcd-input" id="tvmPV" value="${state.tvmPV}"/><span>PMT</span><input class="lcd-input" id="tvmPMT" value="${state.tvmPMT}"/><span>FV</span><input class="lcd-input" id="tvmFV" value="${state.tvmFV}"/></div>
-      <div style="margin-top:4px;font-size:13px;font-weight:800">${state.tvmOut}</div>`;
+      <div style="margin-top:4px;font-size:13px;font-weight:800">${t(state.tvmOut)}</div>`;
   }
   if (state.mode === "CONST") {
-    return CONSTANTS.map(c => `<div class="hist-row" style="padding:2px 0" data-ins="${c.val}"><b>${c.code}: ${c.sym} (${c.name})</b><span>${c.unit}</span></div>`).join("");
+    if (state.constGroup < 0) return renderCategories(CONSTANT_GROUPS);
+    const g = CONSTANT_GROUPS[state.constGroup];
+    return `${backButton(nameOf(g))}
+      ${g.items.map((c, i) => `<button class="look-row" data-pick="${MENU_KEYS[i]}"><small>${MENU_KEYS[i]}</small><b>${c.sym}</b><span>${nameOf(c)}</span><span class="look-val">${c.val.replace(/E(-?\d+)/, "×10<sup>$1</sup>")} ${c.unit}</span></button>`).join("")}`;
+  }
+  if (state.mode === "ELEM") {
+    return `
+      <div class="lcd-row"><input class="lcd-input" id="elemQ" placeholder="${t("Z, symbol or name (79, Au, gold)")}" value="${state.elemQuery}"/></div>
+      <div id="elemList">${renderElements()}</div>`;
   }
   if (state.mode === "CONV") {
-    return `
-      <div class="lcd-row"><b>Val:</b><input class="lcd-input" id="convIn" value="${state.convIn}"/><b>${state.convOut}</b></div>
-      <div class="mode-grid" style="grid-template-columns:1fr 1fr">${CONVERSIONS.map((c, i) => `<button class="mode-tile" data-conv="${i}">${c.code}: ${c.label}</button>`).join("")}</div>`;
+    if (state.convGroup < 0) return renderCategories(UNIT_GROUPS);
+    const g = UNIT_GROUPS[state.convGroup];
+    return `${backButton(nameOf(g))}
+      <div class="mode-grid menu-grid">${g.cmds.map((c, i) => `<button class="mode-tile" data-pick="${MENU_KEYS[i]}"><small>${MENU_KEYS[i]}</small> ${c}</button>`).join("")}</div>
+      <div class="lcd-row"><input class="lcd-input" id="convIn" value="${state.convIn}"/>${unitSelect("convFrom")}<button class="lcd-btn sec" id="convSwap" title="${t("Swap direction")}">⇄</button>${unitSelect("convTo")}</div>
+      <div class="lcd-row"><b id="convOut" style="font-size:17px">${convText()}</b><button class="lcd-btn" style="margin-left:auto" id="convIns">${t("Insert")}</button></div>`;
   }
   if (state.mode === "VARS") {
-    return `<div class="mode-grid" style="grid-template-columns:1fr 1fr">${["A", "B", "C", "D", "E", "F", "M", "x"].map(k => `
+    return `<div class="mode-grid" style="grid-template-columns:1fr 1fr">${["A", "B", "C", "D", "E", "F", "M", "x", "y", "z"].map(k => `
       <div class="lcd-row" style="background:rgba(0,0,0,0.06);padding:3px;border-radius:4px;margin:0">
         <b>${k}=${state.vars[k].format("Decimal")}</b>
-        <button class="mini-chip" data-sto="${k}">STO</button>
-        <button class="mini-chip" data-ins="${k}">RCL</button>
+        <button class="mini-chip" data-sto="${k}">${t("STO")}</button>
+        <button class="mini-chip" data-ins="${k}">${t("RCL")}</button>
       </div>`).join("")}</div>`;
   }
   return "";
@@ -647,6 +829,7 @@ function applyTheme() {
     rootStyle.setProperty("--ti-ink", state.customKey);
   }
   localStorage.setItem("CasioSim.theme.v2", state.theme);
+  document.documentElement.lang = state.lang;
 }
 
 function render() {
@@ -659,12 +842,14 @@ function render() {
           <div class="header">
             <div>
               <div class="brand-title"><span class="brand-main">DAN CAL SIM</span><span class="brand-model">dan-001</span></div>
-              <div class="brand-sub">WINDOWS NATIVE · TI-84 GRAPH</div>
+              <div class="brand-sub">${t("WINDOWS NATIVE · TI-84 GRAPH")}</div>
             </div>
             <div class="header-actions">
-              <button class="icon-btn" id="btnTheme" title="Cycle Theme (${state.theme})">🎨</button>
-              <button class="icon-btn ${state.alwaysOnTop ? "active" : ""}" id="btnPin" title="Always on Top">📌</button>
-              <button class="icon-btn" id="btnCopy" title="Copy Result">📋</button>
+              <button class="lang-btn" id="btnLang" title="English / Tiếng Việt"><span class="${state.lang === "en" ? "on" : ""}">EN</span><span class="${state.lang === "vi" ? "on" : ""}">VI</span></button>
+              <button class="icon-btn" id="btnHelp" title="${t("Guide")}"><b>?</b></button>
+              <button class="icon-btn" id="btnTheme" title="${t("Cycle Theme")} (${state.theme})">🎨</button>
+              <button class="icon-btn ${state.alwaysOnTop ? "active" : ""}" id="btnPin" title="${t("Always on Top")}">📌</button>
+              <button class="icon-btn" id="btnCopy" title="${t("Copy Result")}">📋</button>
             </div>
           </div>
 
@@ -767,9 +952,10 @@ function render() {
               <span class="badge ${state.isShift ? "inv" : "dim"}">S</span>
               <span class="badge ${state.isAlpha ? "inv" : "dim"}">A</span>
               ${state.isSto ? `<span class="badge inv">STO</span>` : ""}
+              ${state.isIns ? `<span class="badge inv">INS</span>` : ""}
               <span class="badge inv" id="bAngle">${state.angleUnit}</span>
-              <span class="badge" id="bFmt">${state.format === "Standard" ? "MATH" : state.format}</span>
-              <span class="lcd-mode">${state.mode}</span>
+              <span class="badge" id="bFmt">${state.format === "Standard" ? "MATH" : t(state.format)}</span>
+              <span class="lcd-mode">${t(state.mode)}</span>
             </div>
             <div class="lcd-body ${state.mode === "GRAPH" && !state.graphEditor ? "no-pad" : ""}">
               ${renderLCDContent()}
@@ -778,6 +964,7 @@ function render() {
         </div>
       </div>
     </div>
+    ${state.helpOpen ? renderHelp() : ""}
   `;
 
   bindEvents();
@@ -871,7 +1058,22 @@ function bindGraphInteractions(canvas: HTMLCanvasElement) {
   canvas.addEventListener("touchend", () => { dragging = false; pinchDist = 0; });
 }
 
+function bindInsert() {
+  document.querySelectorAll<HTMLElement>("[data-ins]").forEach(el => el.onclick = () => { state.mode = calcMode(); insert(el.dataset.ins!); });
+}
+
 function bindEvents() {
+  document.getElementById("btnLang")?.addEventListener("click", () => {
+    state.lang = state.lang === "vi" ? "en" : "vi";
+    localStorage.setItem("CasioSim.lang", state.lang);
+    render();
+  });
+  document.getElementById("btnHelp")?.addEventListener("click", () => {
+    state.helpOpen = true;
+    render();
+    document.querySelector(".help details[open]")?.scrollIntoView?.();
+  });
+  document.getElementById("helpClose")?.addEventListener("click", () => { state.helpOpen = false; render(); });
   document.getElementById("btnTheme")?.addEventListener("click", () => {
     const order: ThemeId[] = ["flexio", "white-red", "white-blue", "dark", "custom"];
     state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
@@ -892,23 +1094,29 @@ function bindEvents() {
   document.getElementById("bFmt")?.addEventListener("click", () => {
     const fmts: DisplayFormat[] = ["Standard", "Decimal", "a/b", "a b/c", "SCI", "ENG"];
     state.format = fmts[(fmts.indexOf(state.format) + 1) % fmts.length];
-    if (state.lastVal) state.formatted = state.lastVal.format(state.format, state.mode === "CMPLX" && state.complexPolar, state.angleUnit);
+    showVal();
     render();
   });
 
   // Mode grid & insert/sto
   document.querySelectorAll<HTMLElement>("[data-open]").forEach(el => el.onclick = () => openMode(el.dataset.open as Mode));
-  document.querySelectorAll<HTMLElement>("[data-ins]").forEach(el => el.onclick = () => { state.mode = "COMP"; insert(el.dataset.ins!); });
-  document.querySelectorAll<HTMLElement>("[data-sto]").forEach(el => el.onclick = () => { state.vars[el.dataset.sto!] = state.lastVal ?? Complex.zero; render(); });
+  bindInsert();
+  document.querySelectorAll<HTMLElement>("[data-sto]").forEach(el => el.onclick = () => {
+    const v = currentValue();
+    if (v) state.vars[el.dataset.sto!] = v;
+    render();
+  });
   document.querySelectorAll<HTMLElement>("[data-hist]").forEach(el => el.onclick = () => {
-    const h = state.history[Number(el.dataset.hist)];
-    state.ed = newEditor(cloneRow(h.row)); state.fresh = false; state.lastVal = h.val; state.formatted = h.formatted; render();
+    recall(state.history[Number(el.dataset.hist)]); render();
   });
 
   // Number Theory chips
   document.getElementById("btnFact")?.addEventListener("click", () => {
-    if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
-    if (state.lastVal?.isReal) { state.formatted = primeFactorize(Math.round(state.lastVal.re)); render(); }
+    const v = isEmpty(state.ed) ? null : currentValue();
+    if (!v?.isReal) return;
+    const n = Math.round(v.re);
+    state.formatted = Number.isSafeInteger(n) && Math.abs(v.re - n) < 1e-9 ? primeFactorize(n) : "Math ERROR";
+    render();
   });
   document.getElementById("btnDivR")?.addEventListener("click", () => {
     const r = state.ed.root;
@@ -919,17 +1127,15 @@ function bindEvents() {
     }
   });
   document.getElementById("btnRec")?.addEventListener("click", () => {
-    if (!state.lastVal && !isEmpty(state.ed)) evalCurrent();
-    if (state.lastVal?.isReal) { const r = recurringDecimal(state.lastVal.re); if (r) { state.formatted = r; render(); } }
+    const v = isEmpty(state.ed) ? null : currentValue();
+    if (v?.isReal) { const r = recurringDecimal(v.re); if (r) { state.formatted = r; render(); } }
   });
 
   // Solve / Calc prompt
   document.getElementById("closeSolve")?.addEventListener("click", () => { state.solvePrompt = null; render(); });
-  document.getElementById("doSolve")?.addEventListener("click", () => {
-    state.solveEq = (document.getElementById("solveEqIn") as HTMLInputElement).value;
-    state.solveInit = (document.getElementById("solveInitIn") as HTMLInputElement).value;
-    runSolve();
-  });
+  document.getElementById("solveEqIn")?.addEventListener("input", e => { state.solveEq = (e.target as HTMLInputElement).value; });
+  document.getElementById("solveInitIn")?.addEventListener("input", e => { state.solveInit = (e.target as HTMLInputElement).value; state.solveTyped = true; });
+  document.getElementById("doSolve")?.addEventListener("click", runSolve);
 
   // Graph buttons
   document.getElementById("gZIn")?.addEventListener("click", () => { const cx = 0.5 * (state.xMin + state.xMax), cy = 0.5 * (state.yMin + state.yMax); const hx = 0.36 * (state.xMax - state.xMin), hy = 0.36 * (state.yMax - state.yMin); state.xMin = cx - hx; state.xMax = cx + hx; state.yMin = cy - hy; state.yMax = cy + hy; render(); });
@@ -1113,11 +1319,23 @@ function bindEvents() {
     render();
   });
 
-  document.getElementById("convIn")?.addEventListener("input", e => state.convIn = (e.target as HTMLInputElement).value);
-  document.querySelectorAll<HTMLElement>("[data-conv]").forEach(el => el.onclick = () => {
-    const item = CONVERSIONS[Number(el.dataset.conv)];
-    try { state.convOut = `= ${formatDecimal(item.fn(evaluateReal(state.convIn)), 7)}`; } catch { state.convOut = "ERR"; }
-    render();
+  document.getElementById("elemQ")?.addEventListener("input", e => {
+    state.elemQuery = (e.target as HTMLInputElement).value;
+    document.getElementById("elemList")!.innerHTML = renderElements();
+    bindInsert();
+  });
+  document.querySelectorAll<HTMLElement>("[data-pick]").forEach(el => el.onclick = () => pick(el.dataset.pick!));
+  document.getElementById("menuBack")?.addEventListener("click", pressLeft);
+  document.getElementById("convIn")?.addEventListener("input", e => {
+    state.convIn = (e.target as HTMLInputElement).value;
+    document.getElementById("convOut")!.textContent = convText();
+  });
+  for (const id of ["convFrom", "convTo"] as const)
+    document.getElementById(id)?.addEventListener("change", e => { state[id] = Number((e.target as HTMLSelectElement).value); render(); });
+  document.getElementById("convSwap")?.addEventListener("click", () => { [state.convFrom, state.convTo] = [state.convTo, state.convFrom]; render(); });
+  document.getElementById("convIns")?.addEventListener("click", () => {
+    const v = convValue();
+    if (v !== null) { state.mode = calcMode(); insert(`(${String(v).replace("e", "E")})`); }
   });
 
   // Keypad clicks
@@ -1126,6 +1344,7 @@ function bindEvents() {
     if (state.isShift) {
       const map: Record<string, Mode> = { "7": "CONST", "8": "CONV", "9": "VARS", "4": "MATRIX", "5": "VECTOR", "6": "EQN", "1": "STAT", "2": "CMPLX", "3": "BASE-N" };
       if (map[n]) { openMode(map[n]); return; }
+      if (n === "0") { insert("Rnd("); return; }
     }
     insert(n);
   });
@@ -1134,7 +1353,7 @@ function bindEvents() {
     const a = btn.dataset.act!;
     const v = btn.dataset.var;
     if (v && state.isSto) { storeToVar(v); return; }
-    if (v && state.isAlpha) { insert(v); return; }
+    if (v && (state.isAlpha || inMenu())) { insert(v); return; }
     if (a === "shift") { state.isShift = !state.isShift; if (state.isShift) { state.isAlpha = false; state.isSto = false; } render(); return; }
     if (a === "alpha") { state.isAlpha = !state.isAlpha; if (state.isAlpha) { state.isShift = false; state.isSto = false; } render(); return; }
     if (a === "sto") {
@@ -1144,7 +1363,7 @@ function bindEvents() {
     }
     if (a === "hyp") { if (state.isShift) insert("i"); else { state.isHyp = !state.isHyp; render(); } return; }
     if (a === "mode") { openMode(state.mode === "HOME" ? "COMP" : "HOME"); return; }
-    if (a === "on" || a === "ac") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; state.isShift = false; state.isAlpha = false; state.isSto = false; render(); return; }
+    if (a === "on" || a === "ac") { resetCalc(); return; }
     if (a === "varx") {
       if (state.isShift) insert("⁻¹");
       else if (state.isAlpha) insert("!");
@@ -1156,25 +1375,27 @@ function bindEvents() {
       else insert("e");
       return;
     }
-    if (a === "del") { state.fresh = false; deleteBack(state.ed); render(); return; }
+    if (a === "del") {
+      if (state.isShift) { clearFlags(); state.isIns = true; state.fresh = false; render(); } else pressDel();
+      return;
+    }
     if (a === "eq") { if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
     if (a === "calc") {
-      if (state.isShift) { state.solvePrompt = "SOLVE"; state.solveEq = exprText() || "2^x + x = 10"; state.mode = "COMP"; state.isShift = false; render(); }
+      if (state.isShift) openSolve("SOLVE");
       else if (state.isAlpha) insert("=");
-      else { state.solvePrompt = "CALC"; state.solveEq = exprText() || "x^2 + 3x - 1"; state.mode = "COMP"; render(); }
+      else openSolve("CALC");
       return;
     }
     if (a === "tiY") { openMode("GRAPH"); state.graphEditor = !state.graphEditor; render(); return; }
     if (a === "tiG") { openMode(state.mode === "GRAPH" && !state.graphEditor ? "COMP" : "GRAPH"); state.graphEditor = false; render(); return; }
     if (a === "tiT") { openMode("GRAPH"); state.graphEditor = false; state.traceOn = !state.traceOn; render(); return; }
     if (a === "tiZ") { openMode("GRAPH"); state.graphEditor = false; state.xMin = -10; state.xMax = 10; state.yMin = -6.5; state.yMax = 6.5; render(); return; }
-    if (a === "left") { if (state.mode === "GRAPH" && state.traceOn) state.traceX -= (state.xMax - state.xMin) / 40; else { state.fresh = false; moveLeft(state.ed); } render(); return; }
+    if (a === "left") { if (state.mode === "GRAPH" && state.traceOn) state.traceX -= (state.xMax - state.xMin) / 40; else { pressLeft(); return; } render(); return; }
     if (a === "right") { if (state.mode === "GRAPH" && state.traceOn) state.traceX += (state.xMax - state.xMin) / 40; else { state.fresh = false; moveRight(state.ed); } render(); return; }
-    if (a === "up") { const moved = !state.fresh && moveVertical(state.ed, "up"); state.fresh = false; if (!moved && state.history.length) state.ed = newEditor(cloneRow(state.history[state.history.length - 1].row)); render(); return; }
-    if (a === "down") { const moved = !state.fresh && moveVertical(state.ed, "down"); state.fresh = false; if (!moved) clearExpr(); render(); return; }
+    if (a === "up" || a === "down") { pressVertical(a); return; }
     if (a === "drg") { if (state.isShift) insert("∠"); else { state.angleUnit = state.angleUnit === "D" ? "R" : state.angleUnit === "R" ? "G" : "D"; render(); } return; }
-    if (a === "sd") { state.format = state.format === "Standard" ? "Decimal" : "Standard"; if (state.lastVal) state.formatted = state.lastVal.format(state.format); render(); return; }
-    if (a === "mplus") { if (!state.lastVal && !isEmpty(state.ed)) evalCurrent(); if (state.lastVal) state.vars.M = state.isShift ? state.vars.M.sub(state.lastVal) : state.vars.M.add(state.lastVal); state.isShift = false; render(); return; }
+    if (a === "sd") { state.format = state.format === "Standard" ? "Decimal" : "Standard"; showVal(); render(); return; }
+    if (a === "mplus") { const v = currentValue(); if (v) state.vars.M = state.isShift ? state.vars.M.sub(v) : state.vars.M.add(v); state.isShift = false; render(); return; }
 
     type Key = Parameters<typeof insert>[0];
     const insMap: Record<string, [Key, Key]> = {
@@ -1182,7 +1403,7 @@ function bindEvents() {
       frac: [{ tpl: "frac" }, { tpl: "frac" }], sqrt: [{ tpl: "sqrt" }, "∛("], sq: ["²", "³"], pow: [{ tpl: "pow" }, "nthRoot("],
       log: ["log(", { tpl: "pow", before: "10" }], ln: ["ln(", { tpl: "pow", before: "e" }], neg: ["-", "abs("],
       varx: ["x", "π"], eng: ["e", "e"], lp: ["(", "%"], rp: [")", ","],
-      mul: ["×", "P"], div: ["÷", "C"], add: ["+", "+"], sub: ["−", "−"],
+      mul: ["×", "P"], div: ["÷", "C"], add: ["+", "Pol("], sub: ["−", "Rec("],
       dot: [".", "Ran#"], exp10: [{ tpl: "pow", before: "×10" }, "π"], ans: ["Ans", "PreAns"]
     };
     if (["sin", "cos", "tan"].includes(a)) {
@@ -1200,12 +1421,14 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey) return;
+  if (state.helpOpen) { if (e.key === "Escape") { state.helpOpen = false; render(); } return; }
   if (e.key === "Enter" || e.key === "=") { e.preventDefault(); if (state.solvePrompt) runSolve(); else evalCurrent(); return; }
-  if (e.key === "Backspace") { e.preventDefault(); state.fresh = false; deleteBack(state.ed); render(); return; }
-  if (e.key === "Escape") { clearExpr(); state.formatted = "0"; state.error = null; state.solvePrompt = null; render(); return; }
-  if (e.key === "ArrowLeft") { state.fresh = false; moveLeft(state.ed); render(); return; }
+  if (e.key === "Backspace") { e.preventDefault(); pressDel(); return; }
+  if (e.key === "Escape") { resetCalc(); return; }
+  if (e.key === "ArrowLeft") { pressLeft(); return; }
   if (e.key === "ArrowRight") { state.fresh = false; moveRight(state.ed); render(); return; }
-  if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); if (!state.fresh) moveVertical(state.ed, e.key === "ArrowUp" ? "up" : "down"); render(); return; }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); pressVertical(e.key === "ArrowUp" ? "up" : "down"); return; }
+  if (inMenu() && /^[a-fmx]$/i.test(e.key)) { pick(/x/i.test(e.key) ? "x" : e.key.toUpperCase()); return; }
   if (e.key === "^") { insert({ tpl: "pow" }); return; }
   if (/^[0-9.(),!%xi]$/.test(e.key)) { insert(e.key); return; }
   if (e.key === "+") insert("+");

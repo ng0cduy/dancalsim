@@ -88,6 +88,8 @@ open dist/CasioSim.app
 
 Dự án Windows nằm độc lập hoàn toàn trong thư mục `windows/` (Tauri v2 + WebView2 sẵn có của Windows 10/11, xuất ra file `.exe` / `.msi` siêu nhẹ ~6–10 MB).
 
+Bản web/Windows có thêm ba màn hình tra cứu trong `MODE`: **NGUYÊN TỐ** (118 nguyên tố, tìm theo số Z / ký hiệu / tên), **HẰNG SỐ** và **ĐỔI ĐƠN VỊ**. Hằng số xếp menu như fx-580VN X (`SHIFT 7`, giá trị CODATA 2022): `SHIFT 7 1 3` gõ c₀ vào phép tính. Đổi đơn vị dùng lệnh như fx-880BTG (`SHIFT 8`): `5 SHIFT 8 1 2 =` tính `5cm▸in`. Nút **?** ở góc trên mở hướng dẫn của màn hình đang dùng (EN/VI). Chạy test: `npm test` trong `windows/`.
+
 ### Build trực tiếp trên máy Windows 10/11
 Cài sẵn **Node.js 20+** và **Rust (`rustup`)**, sau đó mở PowerShell trong thư mục `windows`:
 ```powershell

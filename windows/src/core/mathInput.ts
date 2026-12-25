@@ -2,7 +2,7 @@
 // serialized to the linear syntax that mathCore's parser already reads.
 
 export type Node =
-  | { k: "t"; s: string }
+  | { k: "t"; s: string; v?: string } // v: what the parser reads when it differs from the shown symbol
   | { k: "frac"; num: Row; den: Row }
   | { k: "sqrt"; arg: Row }
   | { k: "pow"; exp: Row };
@@ -39,25 +39,43 @@ function enter(ed: Editor, at: number, slot: Slot, end: boolean) {
   ed.i = end ? slotRow(node, slot).length : 0;
 }
 
-export function insertToken(ed: Editor, s: string) {
-  curRow(ed).splice(ed.i, 0, { k: "t", s });
+export function insertToken(ed: Editor, s: string, v?: string) {
+  curRow(ed).splice(ed.i, 0, { k: "t", s, v });
   ed.i++;
 }
 
 const PULLABLE = /^([0-9.]|π|e|x|y|z|Ans|PreAns|[A-FM])$/;
+const pullable = (n: Node) => n.k === "t" && (n.v !== undefined || PULLABLE.test(n.s));
 
-export function insertTemplate(ed: Editor, kind: Template["k"]) {
+// How many nodes right of position i form one value: a number, a parenthesised call, or a single node.
+function valueLength(row: Row, i: number): number {
+  const tok = (j: number) => { const n = row[j]; return n?.k === "t" ? n.s : ""; };
+  let j = i;
+  while (/^[0-9.]$/.test(tok(j))) j++;
+  if (j > i) return j - i;
+  let depth = 0;
+  do {
+    if (tok(j).endsWith("(")) depth++;
+    else if (tok(j) === ")") depth--;
+    j++;
+  } while (depth > 0 && j < row.length);
+  return Math.min(j, row.length) - i;
+}
+
+// wrapRight is Casio's INS: the template takes the value to the right of the cursor.
+export function insertTemplate(ed: Editor, kind: Template["k"], wrapRight = false) {
   const row = curRow(ed);
   let pulled: Row = [];
-  if (kind === "frac") {
+  if (wrapRight) pulled = row.splice(ed.i, valueLength(row, ed.i));
+  else if (kind === "frac") {
     let j = ed.i;
-    while (j > 0 && row[j - 1].k === "t" && PULLABLE.test((row[j - 1] as { s: string }).s)) j--;
+    while (j > 0 && pullable(row[j - 1])) j--;
     pulled = row.splice(j, ed.i - j);
     ed.i = j;
   }
   const node: Template =
     kind === "frac" ? { k: "frac", num: pulled, den: [] } :
-    kind === "sqrt" ? { k: "sqrt", arg: [] } : { k: "pow", exp: [] };
+    kind === "sqrt" ? { k: "sqrt", arg: pulled } : { k: "pow", exp: pulled };
   row.splice(ed.i, 0, node);
   enter(ed, ed.i, kind === "frac" && pulled.length ? "den" : slotsOf(node)[0], false);
 }
@@ -124,10 +142,15 @@ export function deleteBack(ed: Editor) {
 }
 
 export function serialize(row: Row): string {
+  // A parenthesis left open inside a slot closes at the end of that slot.
+  const slot = (r: Row) => {
+    const s = serialize(r);
+    return s + ")".repeat(Math.max(0, s.split("(").length - s.split(")").length));
+  };
   return row.map(n =>
-    n.k === "t" ? n.s :
-    n.k === "frac" ? `((${serialize(n.num)})/(${serialize(n.den)}))` :
-    n.k === "sqrt" ? `√(${serialize(n.arg)})` : `^(${serialize(n.exp)})`
+    n.k === "t" ? n.v ?? n.s :
+    n.k === "frac" ? `((${slot(n.num)})/(${slot(n.den)}))` :
+    n.k === "sqrt" ? `√(${slot(n.arg)})` : `^(${slot(n.exp)})`
   ).join("");
 }
 
@@ -138,7 +161,7 @@ export function renderRow(row: Row, ed?: Editor, path: Step[] = []): string {
   const here = ed && ed.path.length === path.length && ed.path.every((s, d) => s.node === path[d].node && s.slot === path[d].slot);
   const parts = row.map((n, idx) => {
     const sub = (s: Slot) => renderRow(slotRow(n as Template, s), ed, [...path, { node: idx, slot: s }]);
-    if (n.k === "t") return esc(n.s);
+    if (n.k === "t") return n.v ? `<span class="const-sym">${esc(n.s)}</span>` : esc(n.s);
     if (n.k === "frac") return `<span class="nf"><span class="nf-num">${sub("num")}</span><span class="nf-den">${sub("den")}</span></span>`;
     if (n.k === "sqrt") return `<span class="nsqrt"><span class="nsqrt-sign">√</span><span class="nsqrt-arg">${sub("arg")}</span></span>`;
     return `<span class="npow">${sub("exp")}</span>`;

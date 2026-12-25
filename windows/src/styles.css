@@ -204,6 +204,21 @@ html, body, #app {
   display: flex;
   gap: 5px;
 }
+.lang-btn {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 2px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(20, 28, 25, 0.1);
+  color: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lang-btn span { padding: 4px 7px; border-radius: 10px; opacity: 0.55; }
+.lang-btn .on { background: #fff; color: #1c2320; opacity: 1; }
 .icon-btn {
   width: 24px;
   height: 24px;
@@ -419,6 +434,33 @@ html, body, #app {
   color: var(--lcd-bg);
 }
 
+.menu-grid { grid-template-columns: 1fr 1fr; }
+.menu-grid .mode-tile { text-align: left; padding-left: 8px; font-size: 11px; }
+.mode-tile small { opacity: 0.6; margin-right: 3px; }
+/* A constant typed in an expression: e the charge must not look like e = 2.718 */
+.const-sym { color: #14469c; font-style: italic; }
+
+/* Lookup lists (elements, constants) */
+.look-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 2px;
+  border: none;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  background: none;
+  color: var(--lcd-ink);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.look-row:hover { background: rgba(20, 28, 25, 0.08); }
+.look-row b { min-width: 44px; }
+.look-row small { color: var(--lcd-muted); }
+.look-val { margin-left: auto; text-align: right; font-weight: 700; }
+
 /* Keypad */
 .keypad {
   display: flex;
@@ -589,4 +631,42 @@ html, body, #app {
   font-size: 9px;
   padding: 4px;
   overflow: auto;
+}
+
+/* Guide */
+.help {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: min(100%, 560px);
+  margin: 0 auto;
+  padding: 0 16px max(16px, env(safe-area-inset-bottom));
+  overflow: auto;
+  background: #fff;
+  color: #1c2320;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.help-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 0 10px;
+  background: #fff;
+  font-size: 18px;
+}
+.help-head .lcd-btn { font-size: 14px; padding: 7px 14px; }
+.help details { border-top: 1px solid #e1e5e2; scroll-margin-top: 56px; }
+.help summary { padding: 11px 0; font-weight: 700; cursor: pointer; }
+.help p { margin: 0 0 10px; }
+.help-ex { margin-bottom: 12px; }
+.help-ex div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+.help-ex b { margin-left: 4px; }
+.help kbd {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #e8ecea;
+  font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }

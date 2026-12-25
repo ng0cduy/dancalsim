@@ -1,0 +1,43 @@
+New tests/regress.test.ts run against the code on main (4a17e6c).
+It stops at Pol( because the old code did not know that function.
+
+  [FAIL] 999999999999+1  (got "318309886183π", want "1×10^12")
+  [FAIL] 99999999999.9 rounds up cleanly  (got "99999999999", want "1×10^11")
+  [PASS] 2500π stays exact
+  [FAIL] h × c  (got "0", want "1.986445857×10^-25")
+  [FAIL] tiny value displays  (got "0", want "1.602176634×10^-19")
+  [FAIL] 1E-12 displays  (got "0", want "1×10^-12")
+  [FAIL] 1 ÷ 1E-20  (got "Math ERROR", want "1×10^20")
+  [PASS] sin(180) = 0
+  [PASS] cos(90) = 0
+  [PASS] tan(180) = 0
+  [PASS] sin(360000) = 0
+  [PASS] 0.1+0.2-0.3 = 0
+  [PASS] √(2)²-2 = 0
+  [PASS] √(3)×√(3)-3 = 0
+  [PASS] 1÷sin(180)
+  [PASS] tan(90)
+  [PASS] 1÷0
+  [PASS] 1E15+1-1E15 is exact for integers
+  [FAIL] e^(iπ) = -1  (got "Syntax ERROR", want "-1")
+  [PASS] 2∠90 = 2i
+  [FAIL] 1÷2π  (got "π/2", want "0.1591549431")
+  [FAIL] 6÷2(1+2)  (got "9", want "1")
+  [PASS] 6÷2×3
+  [PASS] -2²
+  [PASS] 2^2π
+  [PASS] 2x²
+  [PASS] 5C2
+  [FAIL] πx  (got "Syntax ERROR", want "4π")
+  [FAIL] AB  (got "Syntax ERROR", want "6")
+  [FAIL] 2ABx  (got "Syntax ERROR", want "48")
+  [FAIL] xsin(30)  (got "Syntax ERROR", want "2")
+  [FAIL] AnsA  (got "Syntax ERROR", want "10")
+  [PASS] unknown name is still an error
+  [FAIL] sin(30  (got "Syntax ERROR", want "1/2")
+  [FAIL] 2(3+4  (got "Syntax ERROR", want "14")
+  [PASS] 2)3
+  [PASS] ()
+  [FAIL] open paren inside √ stays inside √  (got "Syntax ERROR", want "3")
+  [FAIL] Rnd(1÷3)×3  (got "Syntax ERROR", want "0.9999999999")
+Error: Syntax ERROR: 'Pol'
