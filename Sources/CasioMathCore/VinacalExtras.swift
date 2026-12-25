@@ -232,7 +232,7 @@ public enum LimitSolver {
             if abs(last - prev) < 1e-4 * max(1.0, abs(last)) {
                 // Richardson extrapolation for O(1/x) convergence across 10x step
                 let extrap = (10.0 * last - prev) / 9.0
-                return NumberFormatterHelper.format(extrap, mode: format)
+                return abs(extrap) < 1e-3 * abs(vals[0]) ? "0" : NumberFormatterHelper.format(extrap, mode: format)
             }
             return "Does Not Exist"
         }

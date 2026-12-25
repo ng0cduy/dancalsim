@@ -46,7 +46,7 @@ export class Complex {
 
   get isReal(): boolean { return Math.abs(this.im) < 1e-12; }
   get mag(): number { return Math.hypot(this.re, this.im); }
-  get argRad(): number { return Math.atan2(this.im, this.re); }
+  get argRad(): number { return Math.atan2(this.im || 0, this.re); } // -0 would turn Arg(-1) into -180°
   get conj(): Complex { return new Complex(this.re, -this.im); }
 
   static fromPolar(r: number, ang: number, u: AngleUnit): Complex {

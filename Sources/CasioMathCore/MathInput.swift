@@ -7,10 +7,12 @@ public struct MathNode: Equatable, Sendable {
     public enum Kind: Sendable { case token, frac, sqrt, pow }
     public var kind: Kind
     public var text: String
+    /// What the engine reads when it differs from the shown symbol (constants).
+    public var value: String? = nil
     /// frac: [numerator, denominator]; sqrt: [radicand]; pow: [exponent]; token: [].
     public var slots: [[MathNode]]
 
-    public static func token(_ s: String) -> MathNode { MathNode(kind: .token, text: s, slots: []) }
+    public static func token(_ s: String, value: String? = nil) -> MathNode { MathNode(kind: .token, text: s, value: value, slots: []) }
     public static func frac(_ num: [MathNode], _ den: [MathNode]) -> MathNode { MathNode(kind: .frac, text: "", slots: [num, den]) }
     static func template(_ kind: Kind) -> MathNode {
         MathNode(kind: kind, text: "", slots: kind == .frac ? [[], []] : [[]])
@@ -67,9 +69,9 @@ public struct MathEditor: Equatable, Sendable {
 
     // MARK: Editing
 
-    public mutating func insertToken(_ s: String) {
+    public mutating func insertToken(_ s: String, value: String? = nil) {
         let i = index
-        editCurrent { $0.insert(.token(s), at: i) }
+        editCurrent { $0.insert(.token(s, value: value), at: i) }
         index += 1
     }
 
@@ -78,16 +80,35 @@ public struct MathEditor: Equatable, Sendable {
         "Ans", "PreAns", "A", "B", "C", "D", "E", "F", "M"
     ]
 
-    /// Inserts an empty template. A fraction pulls the number typed just before it into its numerator.
-    public mutating func insertTemplate(_ kind: MathNode.Kind) {
-        var node = MathNode.template(kind)
-        let end = index
-        var start = end
-        if kind == .frac {
-            let row = current
-            while start > 0, row[start - 1].kind == .token, MathEditor.pullable.contains(row[start - 1].text) { start -= 1 }
-            node.slots[0] = Array(row[start..<end])
+    /// How many nodes right of position i form one value: a number, a parenthesised call, or a single node.
+    private static func valueLength(_ row: [MathNode], from i: Int) -> Int {
+        let digits: Set<String> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."]
+        var j = i
+        while j < row.count, digits.contains(row[j].text) { j += 1 }
+        if j > i { return j - i }
+        var depth = 0
+        while j < row.count {
+            if row[j].text.hasSuffix("(") { depth += 1 } else if row[j].text == ")" { depth -= 1 }
+            j += 1
+            if depth <= 0 { break }
         }
+        return j - i
+    }
+
+    /// Inserts an empty template. A fraction pulls the number typed just before it into its numerator.
+    /// `wrapRight` is Casio's INS: the template takes the value to the right of the cursor instead.
+    public mutating func insertTemplate(_ kind: MathNode.Kind, wrapRight: Bool = false) {
+        var node = MathNode.template(kind)
+        let row = current
+        var start = index
+        var end = index
+        if wrapRight {
+            end += MathEditor.valueLength(row, from: start)
+        } else if kind == .frac {
+            while start > 0, row[start - 1].kind == .token,
+                  row[start - 1].value != nil || MathEditor.pullable.contains(row[start - 1].text) { start -= 1 }
+        }
+        node.slots[0] = Array(row[start..<end])
         let pulled = end - start
         editCurrent { row in
             row.removeSubrange(start..<end)
@@ -167,12 +188,17 @@ public struct MathEditor: Equatable, Sendable {
     // MARK: Serialization
 
     public static func serialize(_ row: [MathNode]) -> String {
-        row.map { n in
+        // A parenthesis left open inside a slot closes at the end of that slot.
+        func slot(_ r: [MathNode]) -> String {
+            let s = serialize(r)
+            return s + String(repeating: ")", count: max(0, s.filter { $0 == "(" }.count - s.filter { $0 == ")" }.count))
+        }
+        return row.map { n in
             switch n.kind {
-            case .token: return n.text
-            case .frac: return "((\(serialize(n.slots[0])))/(\(serialize(n.slots[1]))))"
-            case .sqrt: return "√(\(serialize(n.slots[0])))"
-            case .pow: return "^(\(serialize(n.slots[0])))"
+            case .token: return n.value ?? n.text
+            case .frac: return "((\(slot(n.slots[0])))/(\(slot(n.slots[1]))))"
+            case .sqrt: return "√(\(slot(n.slots[0])))"
+            case .pow: return "^(\(slot(n.slots[0])))"
             }
         }.joined()
     }

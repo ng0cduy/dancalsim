@@ -95,6 +95,7 @@ public struct Rational: Equatable, Sendable {
 
     public static func approximate(_ value: Double, maxDenominator: Int64 = 10_000, tolerance: Double = 1e-10) -> Rational? {
         guard value.isFinite, abs(value) < 1e12 else { return nil }
+        if abs(value) >= 1e10 && value != value.rounded() { return nil }
         let sign: Int64 = value < 0 ? -1 : 1
         let x = abs(value)
 
@@ -160,17 +161,13 @@ public enum NumberFormatterHelper {
         return trimTrailingZeros(str)
     }
 
-    public static func formatScientific(_ raw: Double, sigDigits: Int = 9) -> String {
-        let v = cleanZero(raw)
+    public static func formatScientific(_ v: Double, sigDigits: Int = 9) -> String {
         if v == 0 { return "0" }
-        let exp = Int(floor(log10(abs(v))))
-        let mantissa = v / pow(10.0, Double(exp))
-        let mStr = trimTrailingZeros(String(format: "%.\(max(1, sigDigits - 1))f", mantissa))
-        return "\(mStr)×10^\(exp)"
+        let parts = String(format: "%.\(max(1, sigDigits - 1))e", v).components(separatedBy: "e")
+        return "\(trimTrailingZeros(parts[0]))×10^\(Int(parts[1]) ?? 0)"
     }
 
-    public static func formatEngineering(_ raw: Double) -> String {
-        let v = cleanZero(raw)
+    public static func formatEngineering(_ v: Double) -> String {
         if v == 0 { return "0" }
         let rawExp = Int(floor(log10(abs(v))))
         let engExp = Int(floor(Double(rawExp) / 3.0)) * 3
@@ -185,6 +182,9 @@ public enum NumberFormatterHelper {
         if !v.isFinite { return formatDecimal(v) }
         if v == 0 { return "0" }
 
+        // No fraction shown here (denominator ≤ 1000) can be this small.
+        if abs(v) < 1e-3 { return formatDecimal(v) }
+
         // 1. Exact integer or simple rational
         if let rat = Rational.approximate(v, maxDenominator: 1000, tolerance: 1e-11) {
             if rat.den == 1 {
@@ -196,7 +196,7 @@ public enum NumberFormatterHelper {
         }
 
         // 2. Exact multiple of π (e.g. π/2, 2π/3, -π)
-        if let piRat = Rational.approximate(v / .pi, maxDenominator: 120, tolerance: 1e-10), piRat.num != 0 {
+        if let piRat = Rational.approximate(v / .pi, maxDenominator: 120, tolerance: 1e-10), piRat.num != 0, abs(piRat.num) <= 10_000 {
             return formatSymbolicMultiple(rat: piRat, symbol: "π")
         }
 
@@ -220,12 +220,12 @@ public enum NumberFormatterHelper {
         case .decimal:
             return formatDecimal(v)
         case .improperFraction:
-            if let r = Rational.approximate(v, maxDenominator: 10_000, tolerance: 1e-10) {
+            if let r = Rational.approximate(v, maxDenominator: 10_000, tolerance: 1e-10), r.num != 0 || v == 0 {
                 return r.den == 1 ? "\(r.num)" : "\(r.num)/\(r.den)"
             }
             return formatDecimal(v)
         case .mixedFraction:
-            if let r = Rational.approximate(v, maxDenominator: 10_000, tolerance: 1e-10) {
+            if let r = Rational.approximate(v, maxDenominator: 10_000, tolerance: 1e-10), r.num != 0 || v == 0 {
                 if r.den == 1 { return "\(r.num)" }
                 let whole = r.num / r.den
                 let rem = abs(r.num % r.den)

@@ -213,6 +213,8 @@ do {
     check("Result 1 1/2 keeps whole part", MathEditor.resultNodes("1 1/2") == [.token("1 "), .frac([.token("1")], [.token("2")])])
     check("Result Q=3, R=1 stays plain", MathEditor.resultNodes("Q=3, R=1") == [.token("Q=3, R=1")])
 
+    runRegressions()
+
     print("\nSummary: \(passed) passed, \(failed) failed.")
     if failed > 0 { exit(1) }
 } catch {

@@ -32,6 +32,8 @@ eq("1÷0", run("1÷0"), "Math ERROR");
 eq("1E15+1-1E15 is exact for integers", run("1E15+1-1E15"), "1");
 eq("e^(iπ) = -1", run("e^(iπ)", true), "-1");
 eq("2∠90 = 2i", run("2∠90", true), "2i");
+eq("Arg(-1) = 180", run("Arg(-1)", true), "180");
+eq("ln(-1) = πi", run("ln(-1)", true), "πi");
 // Implied multiplication binds tighter than ÷
 eq("1÷2π", run("1÷2π"), "0.1591549431");
 eq("6÷2(1+2)", run("6÷2(1+2)"), "1");

@@ -22,6 +22,7 @@ public enum Token: Equatable, Sendable {
     case plus
     case minus
     case multiply
+    case implied // multiplication without a sign, as in 2π
     case divide
     case power
     case angle // ∠ for polar complex
@@ -35,12 +36,24 @@ public enum Token: Equatable, Sendable {
     case reciprocal  // ⁻¹
     case nCr
     case nPr
+    case conversion(Int) // index in Lookup.conversions
+}
+
+/// What Pol( or Rec( leaves behind besides its first value: (r, θ) or (x, y).
+public struct CoordinatePair: Equatable, Sendable {
+    public let name: String
+    public let a: Double
+    public let b: Double
 }
 
 public final class MathEngine: Sendable {
     public init() {}
 
     public func evaluate(_ input: String, context: EvalContext = EvalContext()) throws -> ComplexNumber {
+        try evaluateWithPair(input, context: context).value
+    }
+
+    public func evaluateWithPair(_ input: String, context: EvalContext = EvalContext()) throws -> (value: ComplexNumber, pair: CoordinatePair?) {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw CalcError.syntaxError("Empty expression")
@@ -57,7 +70,7 @@ public final class MathEngine: Sendable {
         if !context.complexMode && !result.isReal {
             throw CalcError.mathError("Non-real result in Real mode")
         }
-        return result
+        return (result, parser.pair)
     }
 
     public func evaluateReal(_ input: String, context: EvalContext = EvalContext()) throws -> Double {
@@ -72,7 +85,11 @@ public final class MathEngine: Sendable {
 
     func tokenize(_ raw: String) throws -> [Token] {
         // Normalize user-friendly Unicode calculator symbols
-        let s = raw
+        var source = raw
+        if source.contains("▸") {
+            for (name, index) in Self.conversionNames { source = source.replacingOccurrences(of: name, with: "▸\(index);") }
+        }
+        let s = source
             .replacingOccurrences(of: "×", with: "*")
             .replacingOccurrences(of: "·", with: "*")
             .replacingOccurrences(of: "÷", with: "/")
@@ -102,10 +119,10 @@ public final class MathEngine: Sendable {
                 continue
             }
 
-            if c.isNumber || c == "." {
+            if c.isASCIIDigit || c == "." {
                 var numStr = ""
                 var hasDot = false
-                while i < chars.count && (chars[i].isNumber || (chars[i] == "." && !hasDot)) {
+                while i < chars.count && (chars[i].isASCIIDigit || (chars[i] == "." && !hasDot)) {
                     if chars[i] == "." { hasDot = true }
                     numStr.append(chars[i])
                     i += 1
@@ -120,7 +137,7 @@ public final class MathEngine: Sendable {
                         i += 1
                     }
                     var expDigits = ""
-                    while i < chars.count && chars[i].isNumber {
+                    while i < chars.count && chars[i].isASCIIDigit {
                         expDigits.append(chars[i])
                         i += 1
                     }
@@ -147,7 +164,7 @@ public final class MathEngine: Sendable {
                     }
                 }
                 var ident = ""
-                while i < chars.count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "_" || chars[i] == "#") {
+                while i < chars.count && (chars[i].isLetter || chars[i].isASCIIDigit || chars[i] == "_" || chars[i] == "#") {
                     ident.append(chars[i])
                     i += 1
                 }
@@ -156,8 +173,17 @@ public final class MathEngine: Sendable {
                 } else if ident == "nPr" {
                     tokens.append(.nPr)
                 } else {
-                    tokens.append(.identifier(ident))
+                    tokens += Self.splitNames(ident).map { .identifier($0) }
                 }
+                continue
+            }
+
+            if c == "▸" {
+                guard let end = chars[i...].firstIndex(of: ";"), let index = Int(String(chars[(i + 1)..<end])) else {
+                    throw CalcError.syntaxError("Unknown symbol '▸'")
+                }
+                tokens.append(.conversion(index))
+                i = end + 1
                 continue
             }
 
@@ -198,7 +224,7 @@ public final class MathEngine: Sendable {
         var out: [Token] = []
         for tok in raw {
             if let prev = out.last, needsImplicitMultiply(prev: prev, next: tok) {
-                out.append(.multiply)
+                out.append(.implied)
             }
             out.append(tok)
         }
@@ -208,7 +234,7 @@ public final class MathEngine: Sendable {
     private func needsImplicitMultiply(prev: Token, next: Token) -> Bool {
         let prevIsValue: Bool
         switch prev {
-        case .number, .rparen, .factorial, .percent, .square, .cube, .reciprocal:
+        case .number, .rparen, .factorial, .percent, .square, .cube, .reciprocal, .conversion:
             prevIsValue = true
         case .identifier(let name):
             prevIsValue = !Self.functionNames.contains(name.lowercased())
@@ -233,8 +259,32 @@ public final class MathEngine: Sendable {
         "log", "ln", "logbase", "sqrt", "cbrt", "nthroot",
         "abs", "exp", "floor", "ceil", "round", "fact",
         "gcd", "lcm", "intg", "deriv", "sum", "prod",
-        "arg", "conjg", "rep", "imp", "ranint"
+        "arg", "conjg", "rep", "imp", "ranint", "rnd", "pol", "rec"
     ]
+
+    private static let conversionNames = Lookup.conversions.enumerated().map { ($1.name, $0) }.sorted { $0.0.count > $1.0.count }
+
+    /// Names the keypad can type back to back ("πx", "2AB", "Asin("), longest first.
+    private static let names: [String] = (functionNames + ["nthRoot", "Rnd", "Pol", "Rec", "Arg", "Conjg", "ReP", "ImP", "GCD", "LCM", "RanInt", "PreAns", "Ans", "Ran#", "pi"]
+        + "ABCDEFMxyzeit".map(String.init)).sorted { $0.count > $1.count }
+    private static let nameSet = Set(names)
+
+    private static func splitNames(_ id: String) -> [String] {
+        if nameSet.contains(id) { return [id] }
+        var rest = Substring(id)
+        var parts: [String] = []
+        while !rest.isEmpty {
+            guard let name = names.first(where: { rest.hasPrefix($0) }) else { return [id] }
+            parts.append(name)
+            rest = rest.dropFirst(name.count)
+        }
+        return parts
+    }
+
+    static func integer(_ v: Double) throws -> Int {
+        guard let n = Int(exactly: v.rounded()) else { throw CalcError.mathError("Number too large") }
+        return n
+    }
 
     // MARK: - Calculus & Combinatorics Helpers
 
@@ -315,8 +365,8 @@ public final class MathEngine: Sendable {
               abs(r - r.rounded()) < 1e-12 else {
             throw CalcError.mathError("nPr domain error")
         }
-        let ni = Int(n.rounded())
-        let ri = Int(r.rounded())
+        let ni = try integer(n)
+        let ri = try integer(r)
         var acc = 1.0
         for i in 0..<ri {
             acc *= Double(ni - i)
@@ -331,8 +381,8 @@ public final class MathEngine: Sendable {
               abs(r - r.rounded()) < 1e-12 else {
             throw CalcError.mathError("nCr domain error")
         }
-        let ni = Int(n.rounded())
-        let ri = min(Int(r.rounded()), ni - Int(r.rounded()))
+        let ni = try integer(n)
+        let ri = min(try integer(r), ni - (try integer(r)))
         var acc = 1.0
         for i in 1...max(1, ri) where ri > 0 {
             acc = acc * Double(ni - ri + i) / Double(i)
@@ -344,7 +394,12 @@ public final class MathEngine: Sendable {
 
 // MARK: - Recursive Descent Parser
 
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
+}
+
 private final class Parser {
+    var pair: CoordinatePair?
     let tokens: [Token]
     let context: EvalContext
     let engine: MathEngine
@@ -404,22 +459,22 @@ private final class Parser {
     }
 
     private func parseCombinatoric() throws -> ComplexNumber {
-        var lhs = try parseUnary()
+        var lhs = try parseImplied()
         while let tok = current {
             switch tok {
             case .nCr:
                 _ = advance()
-                let rhs = try parseUnary()
+                let rhs = try parseImplied()
                 guard lhs.isReal && rhs.isReal else { throw CalcError.mathError("nCr requires real args") }
                 lhs = ComplexNumber(try MathEngine.nCr(lhs.re, rhs.re), 0)
             case .nPr:
                 _ = advance()
-                let rhs = try parseUnary()
+                let rhs = try parseImplied()
                 guard lhs.isReal && rhs.isReal else { throw CalcError.mathError("nPr requires real args") }
                 lhs = ComplexNumber(try MathEngine.nPr(lhs.re, rhs.re), 0)
             case .angle:
                 _ = advance()
-                let rhs = try parseUnary()
+                let rhs = try parseImplied()
                 guard lhs.isReal && rhs.isReal else { throw CalcError.mathError("Polar requires real r, θ") }
                 lhs = ComplexNumber.fromPolar(r: lhs.re, angle: rhs.re, unit: context.angleUnit)
             default:
@@ -427,6 +482,28 @@ private final class Parser {
             }
         }
         return lhs
+    }
+
+    /// 2π and 2(3) bind tighter than × and ÷, as on Casio: 1÷2π = 1÷(2π).
+    private func parseImplied() throws -> ComplexNumber {
+        var lhs = try parseConversion()
+        while current == .implied {
+            _ = advance()
+            lhs = lhs * (try parseConversion())
+        }
+        return lhs
+    }
+
+    /// Unit commands bind looser than the minus sign, as on Casio: -40°F▸°C = (-40)°F▸°C.
+    private func parseConversion() throws -> ComplexNumber {
+        var val = try parseUnary()
+        while case .conversion(let index)? = current {
+            _ = advance()
+            guard val.isReal else { throw CalcError.mathError("Conversion requires real number") }
+            let conv = Lookup.conversions[index]
+            val = ComplexNumber(Lookup.convert(val.re, from: conv.from, to: conv.to))
+        }
+        return val
     }
 
     private func parseUnary() throws -> ComplexNumber {
@@ -480,6 +557,11 @@ private final class Parser {
         return val
     }
 
+    /// As on Casio, closing parentheses may be left out at the very end.
+    private func closeParen() throws {
+        if current == .rparen { _ = advance() } else if !isAtEnd { throw CalcError.syntaxError("missing ')'") }
+    }
+
     private func parsePrimary() throws -> ComplexNumber {
         guard let tok = current else {
             throw CalcError.syntaxError("Unexpected end of expression")
@@ -493,10 +575,7 @@ private final class Parser {
         case .lparen:
             _ = advance()
             let val = try parseExpression()
-            guard current == .rparen else {
-                throw CalcError.syntaxError("Missing closing ')'")
-            }
-            _ = advance()
+            try closeParen()
             return val
 
         case .identifier(let name):
@@ -548,10 +627,7 @@ private final class Parser {
                     }
                 }
             }
-            guard current == .rparen else {
-                throw CalcError.syntaxError("Missing ')' after \(name)")
-            }
-            _ = advance()
+            try closeParen()
         } else {
             // Allow Casio-style `sin 30` or `√2` without parens
             args.append(try parseUnary())
@@ -573,18 +649,18 @@ private final class Parser {
             try requireCount(1)
             let x = try requireReal(0)
             let rad = context.angleUnit.toRadians(x)
-            return ComplexNumber(Foundation.sin(rad), 0)
+            return ComplexNumber(ComplexNumber.sinClean(rad), 0)
         case "cos":
             try requireCount(1)
             let x = try requireReal(0)
             let rad = context.angleUnit.toRadians(x)
-            return ComplexNumber(Foundation.cos(rad), 0)
+            return ComplexNumber(ComplexNumber.cosClean(rad), 0)
         case "tan":
             try requireCount(1)
             let x = try requireReal(0)
             let rad = context.angleUnit.toRadians(x)
-            if abs(Foundation.cos(rad)) < 1e-14 { throw CalcError.mathError("tan undefined") }
-            return ComplexNumber(Foundation.tan(rad), 0)
+            if ComplexNumber.cosClean(rad) == 0 { throw CalcError.mathError("tan undefined") }
+            return ComplexNumber(ComplexNumber.sinClean(rad) == 0 ? 0 : Foundation.tan(rad), 0)
         case "asin":
             try requireCount(1)
             let x = try requireReal(0)
@@ -667,8 +743,7 @@ private final class Parser {
             let x = try requireReal(1)
             guard n != 0 else { throw CalcError.mathError("0th root undefined") }
             if x < 0 {
-                let ni = Int(n.rounded())
-                if abs(n - Double(ni)) < 1e-12 && ni % 2 != 0 {
+                if abs(n - n.rounded()) < 1e-12 && n.rounded().truncatingRemainder(dividingBy: 2) != 0 {
                     return ComplexNumber(-Foundation.pow(-x, 1.0 / n), 0)
                 }
                 throw CalcError.mathError("Even root of negative")
@@ -691,15 +766,15 @@ private final class Parser {
             return ComplexNumber(try MathEngine.factorial(try requireReal(0)), 0)
         case "gcd":
             try requireCount(2)
-            let a = Int64((try requireReal(0)).rounded())
-            let b = Int64((try requireReal(1)).rounded())
+            let a = Int64(try MathEngine.integer(try requireReal(0)))
+            let b = Int64(try MathEngine.integer(try requireReal(1)))
             return ComplexNumber(Double(Rational.gcd(abs(a), abs(b))), 0)
         case "lcm":
             try requireCount(2)
-            let a = abs(Int64((try requireReal(0)).rounded()))
-            let b = abs(Int64((try requireReal(1)).rounded()))
+            let a = abs(Int64(try MathEngine.integer(try requireReal(0))))
+            let b = abs(Int64(try MathEngine.integer(try requireReal(1))))
             if a == 0 || b == 0 { return .zero }
-            return ComplexNumber(Double((a / Rational.gcd(a, b)) * b), 0)
+            return ComplexNumber(Double(a / Rational.gcd(a, b)) * Double(b), 0)
         case "arg":
             try requireCount(1)
             return ComplexNumber(context.angleUnit.fromRadians(args[0].argumentRadians), 0)
@@ -712,10 +787,24 @@ private final class Parser {
         case "imp":
             try requireCount(1)
             return ComplexNumber(args[0].im, 0)
+        case "rnd":
+            try requireCount(1)
+            let x = try requireReal(0)
+            return ComplexNumber(Double(String(format: "%.9e", x)) ?? x)
+        case "pol":
+            try requireCount(2)
+            let x = try requireReal(0), y = try requireReal(1)
+            pair = CoordinatePair(name: "Pol", a: hypot(x, y), b: context.angleUnit.fromRadians(ComplexNumber(x, y).argumentRadians))
+            return ComplexNumber(hypot(x, y))
+        case "rec":
+            try requireCount(2)
+            let v = ComplexNumber.fromPolar(r: try requireReal(0), angle: try requireReal(1), unit: context.angleUnit)
+            pair = CoordinatePair(name: "Rec", a: v.re, b: v.im)
+            return ComplexNumber(v.re)
         case "ranint":
             try requireCount(2)
-            let a = Int((try requireReal(0)).rounded())
-            let b = Int((try requireReal(1)).rounded())
+            let a = try MathEngine.integer(try requireReal(0))
+            let b = try MathEngine.integer(try requireReal(1))
             guard a <= b else { throw CalcError.mathError("RanInt requires a ≤ b") }
             return ComplexNumber(Double(Int.random(in: a...b)), 0)
         default:
@@ -764,19 +853,19 @@ private final class Parser {
             let a = try evalSlice(slices[1])
             let b = try evalSlice(slices[2])
             let val = try engine.integrate(exprTokens: slices[0], a: a, b: b, context: context)
-            return ComplexNumber(val, 0)
+            return ComplexNumber(NumberFormatterHelper.cleanZero(val), 0)
 
         case "deriv":
             guard slices.count == 2 else { throw CalcError.syntaxError("d/dx(f(x), x0) needs 2 args") }
             let x0 = try evalSlice(slices[1])
             let val = try engine.derivative(exprTokens: slices[0], x0: x0, context: context)
-            return ComplexNumber(val, 0)
+            return ComplexNumber(NumberFormatterHelper.cleanZero(val), 0)
 
         case "sum", "prod":
             guard slices.count == 3 else { throw CalcError.syntaxError("\(name)(f(x), a, b) needs 3 args") }
-            let a = Int((try evalSlice(slices[1])).rounded())
-            let b = Int((try evalSlice(slices[2])).rounded())
-            guard a <= b && (b - a) <= 100_000 else { throw CalcError.mathError("Invalid range") }
+            let a = try MathEngine.integer(try evalSlice(slices[1]))
+            let b = try MathEngine.integer(try evalSlice(slices[2]))
+            guard a <= b && Double(b) - Double(a) <= 100_000 else { throw CalcError.mathError("Invalid range") }
             var acc = name == "sum" ? 0.0 : 1.0
             for k in a...b {
                 var ctx = context
@@ -786,7 +875,7 @@ private final class Parser {
                 guard v.isReal else { throw CalcError.mathError("Non-real term") }
                 if name == "sum" { acc += v.re } else { acc *= v.re }
             }
-            return ComplexNumber(acc, 0)
+            return ComplexNumber(NumberFormatterHelper.cleanZero(acc), 0)
 
         default:
             throw CalcError.syntaxError("Unknown calculus function")
